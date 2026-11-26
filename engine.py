@@ -78,15 +78,15 @@ def search_olostep(query, limit=3):
         "Content-Type": "application/json",
     }
 
-    # Attempt 1: Fast live search + tight 4s markdown scrape (prevents 30s+ stalls)
+    # Attempt 1: Fast live search + 6s markdown scrape
     payload = {
         "query": query,
         "limit": limit,
         "fast_mode": True,
-        "scrape_options": {"formats": ["markdown"], "timeout": 4},
+        "scrape_options": {"formats": ["markdown"], "timeout": 6},
     }
     try:
-        res = requests.post(url, json=payload, headers=headers, timeout=11)
+        res = requests.post(url, json=payload, headers=headers, timeout=18)
         res.raise_for_status()
         links = res.json().get("result", {}).get("links", [])
         if links:
@@ -94,9 +94,9 @@ def search_olostep(query, limit=3):
     except Exception:
         pass
 
-    # Attempt 2 (Fast Graceful Fallback): Live search snippets only
+    # Attempt 2 (Reliable Fallback): Live search snippets with generous 35s timeout
     fallback_payload = {"query": query, "limit": limit, "fast_mode": True}
-    res = requests.post(url, json=fallback_payload, headers=headers, timeout=12)
+    res = requests.post(url, json=fallback_payload, headers=headers, timeout=35)
     res.raise_for_status()
     return res.json().get("result", {}).get("links", []), True
 
