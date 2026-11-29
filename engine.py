@@ -7,7 +7,20 @@ from urllib.parse import urlparse
 import requests
 from dotenv import load_dotenv
 from google import genai
-from database import init_db, log_search
+
+from database import (
+    book_appointment_atomic,
+    cancel_appointment_atomic,
+    find_doctor,
+    get_all_doctors,
+    get_date_labels,
+    get_open_slots,
+    init_db,
+    log_call,
+    normalize_time,
+    reschedule_appointment_atomic,
+    resolve_date,
+)
 
 load_dotenv()
 
@@ -19,37 +32,8 @@ client = genai.Client(api_key=GEMINI_KEY)
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
 SMART_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
 
-PRIORITY_WEIGHTS = {
-    "Balanced": {"value": 0.34, "quality": 0.33, "trust": 0.33},
-    "Budget": {"value": 0.55, "quality": 0.25, "trust": 0.20},
-    "Quality": {"value": 0.20, "quality": 0.50, "trust": 0.30},
-}
 
-
-def normalize_url(u):
-    if not u:
-        return ""
-    u = u.strip().rstrip("/").lower()
-    return u.replace("https://www.", "https://").replace("http://www.", "http://")
-
-
-def match_verified_url(candidate_url, valid_urls):
-    """Verifies candidate URL strictly against Olostep live URLs."""
-    if not candidate_url:
-        return False, ""
-    norm_cand = normalize_url(candidate_url)
-    for real_url in valid_urls:
-        if normalize_url(real_url) == norm_cand:
-            return True, real_url
-    cand_parsed = urlparse(norm_cand)
-    for real_url in valid_urls:
-        real_parsed = urlparse(normalize_url(real_url))
-        if cand_parsed.netloc and cand_parsed.netloc == real_parsed.netloc:
-            return True, real_url
-    return False, candidate_url
-
-
-def call_gemini(prompt, models=SMART_MODELS, expect_json=False):
+def call_gemini(prompt, models=FAST_MODELS, expect_json=False):
     last_error = None
     for idx, model_name in enumerate(models):
         try:
@@ -70,14 +54,37 @@ def call_gemini(prompt, models=SMART_MODELS, expect_json=False):
     raise RuntimeError(f"All Gemini models failed: {last_error}")
 
 
+def parse_json_safely(raw_text):
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.MULTILINE)
+    return json.loads(cleaned)
+
+
+def normalize_url(u):
+    if not u:
+        return ""
+    return u.strip().rstrip("/").lower().replace("https://www.", "https://").replace("http://www.", "http://")
+
+
+def match_verified_url(candidate_url, valid_urls):
+    if not candidate_url:
+        return False, ""
+    norm_c = normalize_url(candidate_url)
+    for real_u in valid_urls:
+        if normalize_url(real_u) == norm_c:
+            return True, real_u
+    c_host = urlparse(norm_c).netloc
+    for real_u in valid_urls:
+        if c_host and c_host == urlparse(normalize_url(real_u)).netloc:
+            return True, real_u
+    return False, candidate_url
+
+
 def search_olostep(query, limit=3):
     url = "https://api.olostep.com/v1/searches"
     headers = {
         "Authorization": f"Bearer {OLOSTEP_KEY}",
         "Content-Type": "application/json",
     }
-
-    # Attempt 1: Fast live search + 6s markdown scrape
     payload = {
         "query": query,
         "limit": limit,
@@ -85,7 +92,7 @@ def search_olostep(query, limit=3):
         "scrape_options": {"formats": ["markdown"], "timeout": 6},
     }
     try:
-        res = requests.post(url, json=payload, headers=headers, timeout=18)
+        res = requests.post(url, json=payload, headers=headers, timeout=16)
         if res.status_code == 200:
             links = res.json().get("result", {}).get("links", [])
             if links:
@@ -93,12 +100,12 @@ def search_olostep(query, limit=3):
     except Exception:
         pass
 
-    # Attempt 2 & 3 (504/5xx Auto-Retry Fallback): Fast live snippets with backoff
+    # 504/5xx Auto-Retry Fallback with backoff
     fallback_payload = {"query": query, "limit": limit, "fast_mode": True}
     last_err = None
     for _ in range(2):
         try:
-            res = requests.post(url, json=fallback_payload, headers=headers, timeout=30)
+            res = requests.post(url, json=fallback_payload, headers=headers, timeout=28)
             res.raise_for_status()
             links = res.json().get("result", {}).get("links", [])
             if links:
@@ -106,207 +113,304 @@ def search_olostep(query, limit=3):
         except Exception as e:
             last_err = e
             time.sleep(2)
-
-    raise RuntimeError(f"Olostep search failed after retries: {last_err}")
-
-
-def parse_json_safely(raw_text):
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.MULTILINE)
-    return json.loads(cleaned)
+    raise RuntimeError(f"Olostep lookup failed: {last_err}")
 
 
-def compute_weighted_score(scores, priority="Balanced"):
-    weights = PRIORITY_WEIGHTS.get(priority, PRIORITY_WEIGHTS["Balanced"])
-    val = int(scores.get("value", 70))
-    qual = int(scores.get("quality", 70))
-    trust = int(scores.get("trust", 70))
-    total = (val * weights["value"]) + (qual * weights["quality"]) + (trust * weights["trust"])
-    return max(0, min(100, round(total)))
+def generate_polite_reply(lang, instruction_context):
+    prompt = f"""
+    You are BolKar AI, a warm, crisp, professional clinic receptionist speaking in {lang}.
+    Rules:
+    - Keep your reply to 2-3 natural spoken sentences (no markdown bullets, no casual slang like 'bhai'/'yaar').
+    - State exact facts (doctor name, date, time, token code, or open slots) clearly from the context below.
 
-
-def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"):
-    start_time = time.time()
-    used_fallback = False
-
-    # Step 1: Smart Intent Router (CHAT vs COMPARE) + Language Detection
-    t1 = time.time()
-    route_prompt = f"""
-    Classify this user input for a Voice-to-Action Concierge app and return ONLY valid JSON:
-    - mode = "CHAT" if the user is greeting ("hello", "good morning", "namaste"), making small talk, thanking, or asking what this assistant can do.
-    - mode = "COMPARE" if the user is asking to find, recommend, buy, compare, check live prices, or book any product, service, clinic, hotel, course, or place.
-
-    If mode is "CHAT", write a warm, crisp, professional 1-2 sentence "chat_reply" in the user's language (English, Hindi, or Hinglish — no casual slang).
-
-    Return ONLY valid JSON:
-    {{
-      "mode": "CHAT" or "COMPARE",
-      "detected_language": "English" or "Hindi" or "Hinglish",
-      "category": "Conversation, Electronics, Healthcare, Local Services, Education, Travel, or General",
-      "english_search_query": "short India-focused Google search query in English (empty string if mode is CHAT)",
-      "chat_reply": "polite 1-2 sentence reply if mode is CHAT, else empty string"
-    }}
-    User input: "{user_query}"
+    Context:
+    {instruction_context}
     """
-    plan_raw, fb1 = call_gemini(route_prompt, models=FAST_MODELS, expect_json=True)
-    used_fallback = used_fallback or fb1
-    plan = parse_json_safely(plan_raw)
-    plan_sec = round(time.time() - t1, 2)
+    text, _ = call_gemini(prompt, models=FAST_MODELS, expect_json=False)
+    return text.strip()
 
-    mode = plan.get("mode", "COMPARE")
-    detected_lang = plan.get("detected_language", "English") if language_pref == "Auto" else language_pref
-    category = plan.get("category", "General")
 
-    # FAST PATH: Conversational / Greeting (~1.5s, zero Olostep call, zero comparison clutter!)
-    if mode == "CHAT":
-        reply = plan.get("chat_reply") or "Hello! I am BolKar AI. Ask me in any language to research live verified prices, compare options, or book a service."
-        elapsed = round(time.time() - start_time, 2)
-        return {
-            "mode": "CHAT",
-            "user_query": user_query,
-            "detected_language": detected_lang,
-            "category": "Conversation",
-            "voice_summary": reply,
-            "options": [],
-            "sources": [],
-            "metrics": {
-                "response_time_sec": elapsed,
-                "breakdown": {"plan": plan_sec, "olostep": 0.0, "analysis": 0.0},
-                "sources_count": 0,
-                "status": "INSTANT",
-                "verified_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
-            },
-        }
-
-    # FULL LIVE VERIFICATION PATH (COMPARE & ACT)
-    english_query = plan.get("english_search_query") or user_query
-
-    t2 = time.time()
-    links, fb2 = search_olostep(english_query, limit=3)
-    used_fallback = used_fallback or fb2
-    olostep_sec = round(time.time() - t2, 2)
-
-    valid_urls = [item.get("url", "") for item in links if item.get("url")]
-    web_context = ""
-    for i, item in enumerate(links, 1):
-        title = item.get("title", "Untitled")
-        link_url = item.get("url", "")
-        content = (item.get("markdown_content") or item.get("description") or "")[:1200]
-        web_context += f"\n[Source {i}] Title: {title}\nURL: {link_url}\nContent: {content}\n"
-
-    t3 = time.time()
-    analysis_prompt = f"""
-    You are a professional, trustworthy AI Concierge.
-    User Request: "{user_query}"
-    Priority Focus: "{priority}"
-    Response Language for voice_summary: "{detected_lang}"
-
-    LIVE WEB DATA (from Olostep):
-    {web_context}
-
-    STRICT RULES:
-    1. Use ONLY facts present in LIVE WEB DATA. Never invent prices, ratings, or URLs.
-    2. If a price or rating is not visible, write "Not Verified on Live Page".
-    3. Every option's "source_url" MUST be copied character-for-character from one of the URLs in LIVE WEB DATA.
-    4. Keep tone crisp, polite, and professional (zero casual slang).
-    5. "voice_summary" must be 2-3 concise spoken sentences in polite {detected_lang}.
-    6. "inquiry_message" must be a short, polite, ready-to-send booking/inquiry message for option #1.
-
-    Return ONLY valid JSON:
-    {{
-      "options": [
-        {{
-          "name": "Option name",
-          "price": "Verified price in INR or Not Verified on Live Page",
-          "rating_or_trust": "Rating summary or Not Verified",
-          "pros": ["Short pro 1", "Short pro 2"],
-          "cons": ["Short trade-off"],
-          "scores": {{"value": 80, "quality": 85, "trust": 82}},
-          "source_url": "exact URL from live data"
-        }}
-      ],
-      "winner_reason": "Clear 1-2 sentence explanation in professional English of why #1 wins.",
-      "voice_summary": "Polite 2-3 sentence spoken response in {detected_lang}.",
-      "inquiry_message": "Short professional booking/inquiry message."
-    }}
+def process_voice_turn(user_message, conversation_history=None, language_pref="Auto"):
     """
-    analysis_raw, fb3 = call_gemini(analysis_prompt, models=SMART_MODELS, expect_json=True)
-    used_fallback = used_fallback or fb3
-    data = parse_json_safely(analysis_raw)
-    analysis_sec = round(time.time() - t3, 2)
-
-    options = data.get("options", [])
-    for opt in options:
-        opt["decision_score"] = compute_weighted_score(opt.get("scores", {}), priority)
-        is_verified, matched_url = match_verified_url(opt.get("source_url", ""), valid_urls)
-        opt["verified"] = is_verified
-        if is_verified:
-            opt["source_url"] = matched_url
-
-    options.sort(key=lambda x: x["decision_score"], reverse=True)
-    data["options"] = options
-
-    elapsed = round(time.time() - start_time, 2)
-    status = "FALLBACK" if used_fallback else "SUCCESS"
-
+    Core Receptionist Agent:
+    Routes between CHAT, CHECK_SLOTS, BOOK, CANCEL, RESCHEDULE, and LIVE_WEB_INFO (Olostep).
+    Executes real atomic SQLite operations and returns structured UI data + spoken reply.
+    """
     init_db()
-    log_search(user_query, detected_lang, english_query, len(links), elapsed, status)
+    start_time = time.time()
+    today, tomorrow = get_date_labels()
+    doctors = get_all_doctors()
+    doc_summary = ", ".join([f"{d['name']} ({d['specialty']}, Rs.{d['fee']})" for d in doctors])
+    history_str = json.dumps((conversation_history or [])[-8:], ensure_ascii=False)
 
-    return {
-        "mode": "COMPARE",
-        "user_query": user_query,
-        "detected_language": detected_lang,
-        "category": category,
-        "english_search_query": english_query,
-        "priority": priority,
-        "options": options,
-        "winner_reason": data.get("winner_reason", ""),
-        "voice_summary": data.get("voice_summary", ""),
-        "inquiry_message": data.get("inquiry_message", ""),
-        "sources": [{"title": l.get("title", ""), "url": l.get("url", "")} for l in links],
-        "metrics": {
-            "response_time_sec": elapsed,
-            "breakdown": {"plan": plan_sec, "olostep": olostep_sec, "analysis": analysis_sec},
-            "sources_count": len(links),
-            "status": status,
-            "verified_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
-        },
+    # Step 1: Intent + Entity Extraction across full conversation memory
+    router_prompt = f"""
+    You are the NLU router for BolKar Clinic, a multilingual Indian medical clinic voice receptionist.
+    Available clinic doctors: {doc_summary}
+    Today is {today}; Tomorrow is {tomorrow}.
+    Recent conversation history: {history_str}
+    Latest user message: "{user_message}"
+
+    Classify the user's intent into ONE of:
+    - "CHAT": greetings ("hello", "good morning", "namaste"), thanking, asking what doctors/services the clinic offers, or general small talk.
+    - "CHECK_SLOTS": asking when a doctor is free or what time slots are available.
+    - "BOOK": wanting to book/schedule an appointment (use conversation history to fill in doctor, date, time, patient_name, symptoms if already mentioned earlier!).
+    - "CANCEL": wanting to cancel an existing appointment (extract token_code like TKN-101 or patient_name).
+    - "RESCHEDULE": wanting to move an existing appointment to a new date/time.
+    - "LIVE_WEB_INFO": asking for live external medical/pharmacy info such as medicine prices in India (e.g. Dolo 650 price), lab test costs, treatment average cost, or post-treatment care instructions.
+
+    Return ONLY valid JSON:
+    {{
+      "intent": "CHAT" | "CHECK_SLOTS" | "BOOK" | "CANCEL" | "RESCHEDULE" | "LIVE_WEB_INFO",
+      "detected_language": "English" | "Hindi" | "Hinglish",
+      "doctor_hint": "doctor name or specialty mentioned across history/message, or empty string",
+      "date_hint": "today" | "tomorrow" | "YYYY-MM-DD" | "",
+      "time_hint": "time like 11:00 AM, 11:30 AM, 4:00 PM, or empty string",
+      "patient_name": "patient full/first name if explicitly given by user, else empty string",
+      "patient_phone": "phone number if given, else empty string",
+      "symptoms": "brief reason/symptom if given, else empty string",
+      "token_or_name": "token code (e.g. TKN-102) or patient name for CANCEL/RESCHEDULE, else empty string",
+      "web_search_query": "concise English India-focused search query if intent is LIVE_WEB_INFO, else empty string",
+      "chat_reply": "warm, concise 1-2 sentence reply in detected_language if intent is CHAT, else empty string"
+    }}
+    """
+    raw, fb1 = call_gemini(router_prompt, models=FAST_MODELS, expect_json=True)
+    parsed = parse_json_safely(raw)
+
+    intent = parsed.get("intent", "CHAT")
+    lang = parsed.get("detected_language", "English") if language_pref == "Auto" else language_pref
+    used_fallback = fb1
+
+    result = {
+        "intent": intent,
+        "detected_language": lang,
+        "reply": "",
+        "tool_used": "None",
+        "appointment": None,
+        "available_slots": None,
+        "web_sources": [],
+        "status": "SUCCESS",
     }
 
+    # ---- INTENT 1: INSTANT CHAT (~0.8s) ----
+    if intent == "CHAT":
+        result["reply"] = parsed.get("chat_reply") or f"Hello! Welcome to BolKar Clinic. We have {doc_summary}. How may I assist you today?"
+        result["tool_used"] = "Instant Receptionist"
+        result["status"] = "INSTANT"
 
-def handle_followup(user_message, last_result, conversation_history=None):
-    """Handles multi-turn voice/text follow-ups with full memory + BOOK / SHORTLIST commands."""
-    options = last_result.get("options", [])
-    lang = last_result.get("detected_language", "English")
-    history_text = json.dumps(conversation_history or [], ensure_ascii=False)
+    # ---- INTENT 2: CHECK LIVE SLOTS ----
+    elif intent == "CHECK_SLOTS":
+        doc = find_doctor(parsed.get("doctor_hint") or user_message)
+        slot_date = resolve_date(parsed.get("date_hint"))
+        result["tool_used"] = "SQLite Live Schedule Lookup"
+        if not doc:
+            result["reply"] = generate_polite_reply(
+                lang,
+                f"Ask which doctor or specialist they want to see. Available doctors: {doc_summary}.",
+            )
+        else:
+            open_slots = get_open_slots(doc["id"], slot_date)
+            result["available_slots"] = {
+                "doctor": doc["name"],
+                "specialty": doc["specialty"],
+                "fee": doc["fee"],
+                "date": slot_date,
+                "slots": open_slots,
+            }
+            if open_slots:
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"{doc['name']} ({doc['specialty']}, fee Rs.{doc['fee']}) has these open slots on {slot_date}: {', '.join(open_slots)}. Ask which time they prefer and their name to book.",
+                )
+            else:
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"All slots for {doc['name']} on {slot_date} are currently full. Offer to check the next day.",
+                )
 
-    prompt = f"""
-    You are a professional Voice-to-Action Concierge.
-    Verified options from current session:
-    {json.dumps(options, ensure_ascii=False)}
+    # ---- INTENT 3: ATOMIC APPOINTMENT BOOKING ----
+    elif intent == "BOOK":
+        doc = find_doctor(parsed.get("doctor_hint") or user_message)
+        slot_date = resolve_date(parsed.get("date_hint"))
+        slot_time = normalize_time(parsed.get("time_hint"))
+        patient_name = (parsed.get("patient_name") or "").strip()
+        result["tool_used"] = "SQLite Atomic Slot Booking"
 
-    Previous conversation turns in this session:
-    {history_text}
+        if not doc:
+            result["reply"] = generate_polite_reply(
+                lang,
+                f"The user wants to book an appointment, but hasn't specified a doctor or specialty. Ask politely which specialist they need from: {doc_summary}.",
+            )
+        elif not slot_time:
+            open_slots = get_open_slots(doc["id"], slot_date)
+            result["available_slots"] = {
+                "doctor": doc["name"],
+                "specialty": doc["specialty"],
+                "fee": doc["fee"],
+                "date": slot_date,
+                "slots": open_slots,
+            }
+            result["reply"] = generate_polite_reply(
+                lang,
+                f"User wants to book {doc['name']} on {slot_date}, but did not choose a valid time slot. Available slots are: {', '.join(open_slots)}. Ask them to pick a time and share their name.",
+            )
+        elif not patient_name:
+            # Check if requested slot is even open before asking for name!
+            open_slots = get_open_slots(doc["id"], slot_date)
+            if slot_time not in open_slots:
+                result["available_slots"] = {
+                    "doctor": doc["name"],
+                    "specialty": doc["specialty"],
+                    "fee": doc["fee"],
+                    "date": slot_date,
+                    "slots": open_slots,
+                }
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"IMPORTANT CONFLICT: {slot_time} on {slot_date} with {doc['name']} is ALREADY BOOKED. Politely inform them and offer these real open slots instead: {', '.join(open_slots[:4])}. Also ask for their name to confirm.",
+                )
+            else:
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"{slot_time} on {slot_date} with {doc['name']} (Fee Rs.{doc['fee']}) is available! Politely ask for their full name (and optional phone number) to lock the appointment.",
+                )
+        else:
+            booking = book_appointment_atomic(
+                doctor_id=doc["id"],
+                slot_date=slot_date,
+                slot_time=slot_time,
+                patient_name=patient_name,
+                patient_phone=parsed.get("patient_phone", ""),
+                symptoms=parsed.get("symptoms", ""),
+            )
+            if booking["ok"]:
+                appt = booking["appointment"]
+                result["appointment"] = appt
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"Appointment CONFIRMED! Token: {appt['token_code']}, Patient: {appt['patient_name']}, Doctor: {appt['doctor_name']} ({appt['specialty']}), Date: {appt['slot_date']} at {appt['slot_time']}, Consultation Fee: Rs.{appt['fee']}. Confirm warmly and mention they can reschedule or cancel anytime by voice.",
+                )
+            else:
+                alts = booking.get("alternative_slots", [])
+                result["available_slots"] = {
+                    "doctor": doc["name"],
+                    "specialty": doc["specialty"],
+                    "fee": doc["fee"],
+                    "date": slot_date,
+                    "slots": alts,
+                }
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"SLOT CONFLICT: {booking['error']} Real open alternative slots on {slot_date}: {', '.join(alts[:4])}. Politely ask which alternative slot they want to lock for {patient_name}.",
+                )
 
-    Current user message: "{user_message}"
+    # ---- INTENT 4: ATOMIC CANCELLATION (FREES SLOT!) ----
+    elif intent == "CANCEL":
+        result["tool_used"] = "SQLite Atomic Cancellation"
+        key = (parsed.get("token_or_name") or parsed.get("patient_name") or "").strip()
+        if not key:
+            result["reply"] = generate_polite_reply(
+                lang,
+                "Politely ask for their Token Code (e.g. TKN-102) or Patient Name to cancel the appointment.",
+            )
+        else:
+            res = cancel_appointment_atomic(key)
+            if res["ok"]:
+                appt = res["appointment"]
+                result["appointment"] = appt
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"Appointment {appt['token_code']} for {appt['patient_name']} with {appt['doctor_name']} on {appt['slot_date']} at {appt['slot_time']} has been CANCELLED and the slot is now released.",
+                )
+            else:
+                result["reply"] = generate_polite_reply(lang, f"Could not find appointment: {res['error']} Ask them to verify the Token Code or patient name.")
 
-    Determine the user's intent:
-    - "BOOK": user wants to book/order/reserve/schedule one of the options (extract any requested date/time/details into booking_details).
-    - "SHORTLIST": user wants to save/shortlist one of the options for later.
-    - "ANSWER": user is asking a follow-up question comparing or clarifying the options.
+    # ---- INTENT 5: ATOMIC RESCHEDULE ----
+    elif intent == "RESCHEDULE":
+        result["tool_used"] = "SQLite Atomic Reschedule"
+        key = (parsed.get("token_or_name") or parsed.get("patient_name") or "").strip()
+        new_date = resolve_date(parsed.get("date_hint"))
+        new_time = normalize_time(parsed.get("time_hint"))
+        if not key or not new_time:
+            result["reply"] = generate_polite_reply(
+                lang,
+                "Politely ask for their Token Code (or patient name) and the new preferred time slot to reschedule.",
+            )
+        else:
+            res = reschedule_appointment_atomic(key, new_date, new_time)
+            if res["ok"]:
+                appt = res["appointment"]
+                result["appointment"] = appt
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"Appointment {appt['token_code']} for {appt['patient_name']} with {appt['doctor_name']} has been RESCHEDULED to {appt['slot_date']} at {appt['slot_time']}. Old slot has been freed.",
+                )
+            else:
+                alts = res.get("alternative_slots", [])
+                result["reply"] = generate_polite_reply(
+                    lang,
+                    f"Could not reschedule: {res['error']} Available alternatives: {', '.join(alts[:4])}.",
+                )
 
-    Return ONLY valid JSON:
-    {{
-      "action": "BOOK" or "SHORTLIST" or "ANSWER",
-      "option_index": 1, 2, 3, or null,
-      "booking_details": "Requested date/time/notes if action is BOOK, else empty string",
-      "reply": "Polite, professional 2-3 sentence reply in {lang} grounded strictly in the verified options and conversation history."
-    }}
-    """
-    raw, _ = call_gemini(prompt, models=FAST_MODELS, expect_json=True)
-    return parse_json_safely(raw)
+    # ---- INTENT 6: LIVE VERIFIED MEDICAL/PHARMACY INFO VIA OLOSTEP ----
+    elif intent == "LIVE_WEB_INFO":
+        result["tool_used"] = "Olostep Live Medical/Web Verification"
+        search_q = parsed.get("web_search_query") or user_message
+        links, fb2 = search_olostep(search_q, limit=3)
+        used_fallback = used_fallback or fb2
+        valid_urls = [l.get("url", "") for l in links if l.get("url")]
+
+        web_ctx = ""
+        for i, l in enumerate(links, 1):
+            snippet = (l.get("markdown_content") or l.get("description") or "")[:1200]
+            web_ctx += f"\n[Source {i}] {l.get('title', '')} | URL: {l.get('url', '')}\n{snippet}\n"
+
+        info_prompt = f"""
+        You are BolKar Clinic's verified medical info assistant speaking in polite {lang}.
+        User question: "{user_message}"
+
+        LIVE WEB DATA (via Olostep):
+        {web_ctx}
+
+        Rules:
+        1. Answer strictly from the LIVE WEB DATA above. Never invent prices or dosages.
+        2. If exact price is not in the live data, say it is not verified on the live page.
+        3. Keep reply to 2-3 clear spoken sentences in {lang}, and include a brief reminder to consult a doctor for medical advice.
+        4. Return ONLY valid JSON:
+        {{
+          "reply": "2-3 sentence spoken grounded answer in {lang}",
+          "cited_urls": ["exact URL(s) used from LIVE WEB DATA"]
+        }}
+        """
+        ans_raw, fb3 = call_gemini(info_prompt, models=SMART_MODELS, expect_json=True)
+        used_fallback = used_fallback or fb3
+        ans_data = parse_json_safely(ans_raw)
+
+        verified_sources = []
+        for u in ans_data.get("cited_urls", []):
+            ok, real_u = match_verified_url(u, valid_urls)
+            if ok:
+                title = next((l.get("title", real_u) for l in links if l.get("url") == real_u), real_u)
+                verified_sources.append({"title": title, "url": real_u, "verified": True})
+        if not verified_sources and links:
+            verified_sources = [{"title": l.get("title", l.get("url")), "url": l.get("url"), "verified": True} for l in links[:2] if l.get("url")]
+
+        result["reply"] = ans_data.get("reply", "")
+        result["web_sources"] = verified_sources
+        result["status"] = "FALLBACK" if used_fallback else "SUCCESS"
+
+    elapsed = round(time.time() - start_time, 2)
+    result["latency_sec"] = elapsed
+    log_call(user_message, lang, intent, result["tool_used"], elapsed, result["status"])
+    return result
 
 
 if __name__ == "__main__":
-    # Quick test 1: Conversational greeting should finish in ~1-2 seconds!
-    chat_res = run_concierge_pipeline("Hello, good morning! How can you help me?")
-    print(f"[TEST 1 — CHAT] Mode: {chat_res['mode']} | Time: {chat_res['metrics']['response_time_sec']}s | Reply: {chat_res['voice_summary']}")
+    # Quick end-to-end verification of conflict detection + real atomic booking!
+    r1 = process_voice_turn("Kal subah 11 baje Dr. Sharma ke paas appointment chahiye, mera naam Jiyansh hai")
+    print(f"[Turn 1 — Conflict Check] Intent: {r1['intent']} | Time: {r1['latency_sec']}s\n  Reply: {r1['reply']}\n")
+    hist = [{"user": "Kal subah 11 baje Dr. Sharma ke paas appointment chahiye, mera naam Jiyansh hai", "assistant": r1["reply"]}]
+    r2 = process_voice_turn("Theek hai 11:30 AM book kar do", conversation_history=hist)
+    print(f"[Turn 2 — Atomic Lock] Intent: {r2['intent']} | Time: {r2['latency_sec']}s\n  Reply: {r2['reply']}")
+    if r2.get("appointment"):
+        print(f"  LOCKED TOKEN: {r2['appointment']['token_code']} | Slot: {r2['appointment']['slot_date']} {r2['appointment']['slot_time']}")
