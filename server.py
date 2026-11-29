@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 from datetime import datetime, timedelta
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -24,7 +25,7 @@ from voice import text_to_speech, transcribe_audio
 
 init_db()
 
-app = FastAPI(title="BolKar AI — Multilingual Voice-to-Action Concierge", version="2.0.0")
+app = FastAPI(title="BolKar AI — Multilingual Voice-to-Action Concierge", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -33,7 +34,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+BASE_DIR = os.path.dirname(__file__)
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 if os.path.isdir(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -75,7 +77,7 @@ def root():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "BolKar AI", "version": "2.0.0"}
+    return {"status": "ok", "service": "BolKar AI", "version": "2.1.0"}
 
 
 @app.post("/api/transcribe")
@@ -99,13 +101,18 @@ def api_search(req: SearchRequest):
             priority=req.priority,
             language_pref=req.language_pref,
         )
-        session_id = save_session(
-            user_query=result["user_query"],
-            category=result["category"],
-            detected_language=result["detected_language"],
-            result_dict=result,
-        )
-        result["session_id"] = session_id
+
+        # Persist only real research/comparison sessions (skip small-talk CHAT turns)
+        if result.get("mode") == "COMPARE":
+            session_id = save_session(
+                user_query=result["user_query"],
+                category=result["category"],
+                detected_language=result["detected_language"],
+                result_dict=result,
+            )
+            result["session_id"] = session_id
+        else:
+            result["session_id"] = None
 
         audio_b64 = None
         try:
@@ -157,6 +164,8 @@ def api_followup(req: FollowupRequest):
                     "id": action_id,
                     "ref_code": ref_code,
                     "title": opt["name"],
+                    "price_info": opt.get("price", "Not Verified"),
+                    "source_url": opt.get("source_url", ""),
                     "status": status_label,
                     "booking_details": booking_details or "Confirmed via Voice Concierge",
                     "calendar_url": f"/api/actions/{action_id}/calendar",
@@ -213,7 +222,13 @@ def api_create_action(item: ActionCreate):
         notes=item.notes,
         status=item.status,
     )
-    return {"id": action_id, "status": "saved", "calendar_url": f"/api/actions/{action_id}/calendar"}
+    ref_code = f"BK-{datetime.now().strftime('%Y%m%d')}-{action_id:03d}"
+    return {
+        "id": action_id,
+        "ref_code": ref_code,
+        "status": item.status,
+        "calendar_url": f"/api/actions/{action_id}/calendar",
+    }
 
 
 @app.patch("/api/actions/{action_id}")
@@ -263,3 +278,14 @@ def api_download_calendar(action_id: int):
 @app.get("/api/metrics")
 def api_metrics():
     return get_metrics_summary()
+
+
+@app.get("/api/benchmark")
+def api_benchmark():
+    path = os.path.join(BASE_DIR, "benchmark_results.json")
+    if not os.path.exists(path):
+        return {"available": False, "summary": None, "search_results": [], "action_results": []}
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    data["available"] = True
+    return data

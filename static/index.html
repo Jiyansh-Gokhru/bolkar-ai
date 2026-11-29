@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BolKar AI — Multilingual Voice-to-Action Concierge</title>
+  <title>BolKar AI — Voice-First Live Verification Concierge</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,455 +25,470 @@
   <style>
     body {
       background-color: #09090B;
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99, 102, 241, 0.12), transparent),
-        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(16, 185, 129, 0.05), transparent);
+      background-image: radial-gradient(ellipse 70% 45% at 50% -15%, rgba(99, 102, 241, 0.11), transparent);
       color: #F4F4F5;
     }
-    .panel {
+    .surface {
       background: #111114;
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .panel-hover {
-      transition: border-color 0.2s ease, transform 0.2s ease;
-    }
-    .panel-hover:hover {
-      border-color: rgba(255, 255, 255, 0.18);
+    .surface-subtle {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.07);
     }
     @keyframes pulseRing {
-      0% { transform: scale(1); opacity: 0.65; }
+      0% { transform: scale(1); opacity: 0.6; }
       100% { transform: scale(1.45); opacity: 0; }
     }
     .mic-pulse::before {
       content: '';
       position: absolute;
       inset: 0;
-      border-radius: 0.75rem;
+      border-radius: 9999px;
       background: rgba(239, 68, 68, 0.45);
-      animation: pulseRing 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      animation: pulseRing 1.35s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
       z-index: -1;
     }
     @keyframes wave {
-      0%, 100% { height: 5px; }
-      50% { height: 22px; }
+      0%, 100% { height: 4px; }
+      50% { height: 18px; }
     }
     .wave-bar {
-      width: 3px;
+      width: 2.5px;
       border-radius: 9999px;
       background: #EF4444;
-      animation: wave 0.75s ease-in-out infinite;
-    }
-    .step-active {
-      border-color: rgba(99, 102, 241, 0.65) !important;
-      background: rgba(99, 102, 241, 0.08) !important;
-    }
-    .step-done {
-      border-color: rgba(16, 185, 129, 0.45) !important;
-      background: rgba(16, 185, 129, 0.06) !important;
+      animation: wave 0.7s ease-in-out infinite;
     }
   </style>
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-indigo-500/30">
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950/95 px-4 py-3 text-xs font-medium text-zinc-100 shadow-2xl">
-    <span id="toast-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
-    <span id="toast-msg">Saved</span>
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950/95 px-4 py-2.5 text-xs font-medium text-zinc-100 shadow-2xl">
+    <span id="toast-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+    <span id="toast-msg">Done</span>
   </div>
 
-  <!-- Top Navigation -->
-  <header class="sticky top-0 z-40 border-b border-white/[0.07] bg-[#09090B]/85 backdrop-blur-md">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-      <div class="flex items-center gap-3">
-        <div class="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-white">
-          <svg class="h-4 w-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Minimal Header -->
+  <header class="sticky top-0 z-40 border-b border-white/[0.06] bg-[#09090B]/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-5xl items-center justify-between px-5 py-3">
+      <button onclick="resetToHome()" class="flex items-center gap-2.5 text-left group">
+        <div class="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 group-hover:border-white/25 transition">
+          <svg class="h-3.5 w-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
             <line x1="12" x2="12" y1="19" y2="22"/>
           </svg>
         </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="text-sm font-semibold tracking-tight text-white">BolKar AI</span>
-            <span class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-              Concierge v2
-            </span>
-          </div>
-          <p class="text-[11px] text-zinc-500">Live Web Verification &amp; Voice-to-Action Engine</p>
-        </div>
-      </div>
+        <span class="text-sm font-semibold tracking-tight text-white">BolKar AI</span>
+      </button>
 
-      <nav class="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-zinc-950 p-1">
+      <nav class="flex items-center gap-1">
         <button onclick="switchTab('concierge')" id="nav-concierge"
-          class="tab-btn flex items-center gap-1.5 rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-white transition">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          class="rounded-md bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-white transition">
           Concierge
         </button>
         <button onclick="switchTab('actions')" id="nav-actions"
-          class="tab-btn flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 transition">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-          Saved Actions
-          <span id="actions-badge" class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">0</span>
+          class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition">
+          Actions
+          <span id="actions-badge" class="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">0</span>
         </button>
         <button onclick="switchTab('metrics')" id="nav-metrics"
-          class="tab-btn flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 transition">
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-          Reliability &amp; Proof
+          class="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition">
+          Evaluation &amp; Proof
         </button>
       </nav>
     </div>
   </header>
 
-  <main class="mx-auto max-w-6xl px-5 py-10">
+  <main class="mx-auto max-w-5xl px-5 py-8">
 
     <!-- ==================== TAB 1: CONCIERGE ==================== -->
-    <section id="tab-concierge" class="space-y-8">
+    <section id="tab-concierge">
 
-      <!-- Command Center -->
-      <div class="panel rounded-2xl p-6 sm:p-10">
-        <div class="mx-auto max-w-2xl text-center">
-          <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-zinc-300">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-            Live Olostep Verification &middot; Persistent Session Memory
-          </div>
-          <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-4xl">
-            Ask in any language. Act on verified data.
+      <!-- Calm Perplexity-Style Hero / Command Bar -->
+      <div id="hero-wrapper" class="mx-auto max-w-2xl transition-all duration-300 pt-14 pb-6">
+        <div id="hero-heading" class="mb-7 text-center">
+          <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            What would you like to verify or book?
           </h1>
-          <p class="mt-3 text-sm leading-relaxed text-zinc-400">
-            Voice-first research that scrapes live sources in real time, ranks options with a transparent 0&ndash;100 decision matrix, and executes bookings end-to-end.
+          <p class="mt-2 text-xs text-zinc-500">
+            Speak or type in any language &middot; Live web verification via Olostep
           </p>
         </div>
 
-        <!-- Voice + Search Bar -->
-        <div class="mx-auto mt-8 max-w-3xl">
-          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <button id="mic-btn" onclick="toggleRecording('main')"
-              class="relative z-10 flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-500">
-              <span class="flex items-center">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-              </span>
-              <span id="mic-label">Voice Input</span>
-            </button>
+        <!-- Unified Command Box -->
+        <div class="surface rounded-2xl p-3 shadow-2xl shadow-black/40 focus-within:border-white/20 transition">
+          <input id="query-input" type="text"
+            placeholder="Ask a question, compare options, or request a booking..."
+            onkeydown="if(event.key==='Enter') runSearch()"
+            class="w-full bg-transparent px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 outline-none" />
 
-            <div class="relative flex-1">
-              <input id="query-input" type="text"
-                placeholder="Ask anything — compare products, verify live prices, or find local services..."
-                onkeydown="if(event.key==='Enter') runSearch()"
-                class="h-12 w-full rounded-xl border border-white/10 bg-zinc-950 px-4 pr-28 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/15" />
-              <button id="search-btn" onclick="runSearch()"
-                class="absolute right-1.5 top-1.5 h-9 rounded-lg bg-white px-3.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200">
-                Verify Live
-              </button>
-            </div>
-          </div>
-
-          <!-- Recording Waveform -->
-          <div id="recording-bar" class="mt-3 hidden items-center justify-center gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.06] py-2.5 px-4">
-            <div class="flex items-center gap-1 h-6">
-              <div class="wave-bar" style="animation-delay:0.0s"></div>
-              <div class="wave-bar" style="animation-delay:0.15s"></div>
-              <div class="wave-bar" style="animation-delay:0.3s"></div>
-              <div class="wave-bar" style="animation-delay:0.1s"></div>
-              <div class="wave-bar" style="animation-delay:0.25s"></div>
-              <div class="wave-bar" style="animation-delay:0.05s"></div>
-            </div>
-            <span class="text-xs font-medium text-red-300">Listening... Click "Stop &amp; Verify" when finished.</span>
-          </div>
-
-          <!-- Configuration Bar -->
-          <div class="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-4">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="mr-1 font-mono text-[11px] uppercase tracking-wider text-zinc-500">Weighting:</span>
-              <button onclick="setPriority('Balanced')" id="prio-Balanced"
-                class="prio-btn rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition">
-                Balanced
-              </button>
-              <button onclick="setPriority('Budget')" id="prio-Budget"
-                class="prio-btn rounded-md border border-white/[0.07] bg-transparent px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
-                Budget Focus
-              </button>
-              <button onclick="setPriority('Quality')" id="prio-Quality"
-                class="prio-btn rounded-md border border-white/[0.07] bg-transparent px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
-                Quality Focus
-              </button>
+          <!-- Bottom Inline Controls -->
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 px-1">
+            <div class="flex items-center gap-2">
+              <select id="priority-select"
+                class="rounded-md border border-white/[0.08] bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 outline-none hover:border-white/20">
+                <option value="Balanced">Weight: Balanced</option>
+                <option value="Budget">Weight: Budget</option>
+                <option value="Quality">Weight: Quality</option>
+              </select>
+              <select id="lang-select"
+                class="rounded-md border border-white/[0.08] bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 outline-none hover:border-white/20">
+                <option value="Auto">Voice: Auto</option>
+                <option value="English">Voice: English</option>
+                <option value="Hinglish">Voice: Hinglish</option>
+                <option value="Hindi">Voice: Hindi</option>
+              </select>
             </div>
 
             <div class="flex items-center gap-2">
-              <label for="lang-select" class="font-mono text-[11px] uppercase tracking-wider text-zinc-500">Voice Output:</label>
-              <select id="lang-select"
-                class="rounded-md border border-white/10 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-200 outline-none focus:border-indigo-500">
-                <option value="Auto">Auto-Detect</option>
-                <option value="English">English</option>
-                <option value="Hinglish">Hinglish</option>
-                <option value="Hindi">Hindi</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Sample Queries -->
-          <div class="mt-4 flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-medium text-zinc-500">Examples:</span>
-            <button onclick="usePrompt('Best coding laptop under 50000 in India')"
-              class="rounded-md border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-100 transition">
-              Coding laptop under INR 50,000
-            </button>
-            <button onclick="usePrompt('30000 ke andar best camera phone compare karo')"
-              class="rounded-md border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-100 transition">
-              Camera phone under 30k (Multilingual)
-            </button>
-            <button onclick="usePrompt('Top rated dental clinics in Indore with consultation fees')"
-              class="rounded-md border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-100 transition">
-              Dental clinics in Indore with fees
-            </button>
-          </div>
-
-          <!-- Persistent Session Memory Bar -->
-          <div id="sessions-bar" class="mt-4 hidden border-t border-white/[0.07] pt-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Session Memory:</span>
-              <div id="sessions-list" class="flex flex-wrap gap-1.5"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Live Pipeline Stepper -->
-      <div id="progress-panel" class="panel hidden rounded-2xl p-6">
-        <div class="mb-4 flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <span class="h-2 w-2 rounded-full bg-indigo-500 animate-ping"></span>
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-200">Verification Pipeline Running</h3>
-          </div>
-          <span id="live-timer" class="font-mono text-xs text-zinc-400">0.0s</span>
-        </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div id="step-1" class="rounded-xl border border-white/[0.07] bg-zinc-950/60 p-3.5 transition">
-            <p class="font-mono text-[10px] text-zinc-500">01 / INTENT</p>
-            <p class="mt-1 text-xs font-medium text-zinc-200">Language &amp; Query Plan</p>
-          </div>
-          <div id="step-2" class="rounded-xl border border-white/[0.07] bg-zinc-950/60 p-3.5 transition">
-            <p class="font-mono text-[10px] text-zinc-500">02 / RETRIEVAL</p>
-            <p class="mt-1 text-xs font-medium text-zinc-200">Olostep Live Scrape</p>
-          </div>
-          <div id="step-3" class="rounded-xl border border-white/[0.07] bg-zinc-950/60 p-3.5 transition">
-            <p class="font-mono text-[10px] text-zinc-500">03 / GROUNDING</p>
-            <p class="mt-1 text-xs font-medium text-zinc-200">URL &amp; Fact Verification</p>
-          </div>
-          <div id="step-4" class="rounded-xl border border-white/[0.07] bg-zinc-950/60 p-3.5 transition">
-            <p class="font-mono text-[10px] text-zinc-500">04 / SYNTHESIS</p>
-            <p class="mt-1 text-xs font-medium text-zinc-200">Scoring &amp; Voice Audio</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Results Container -->
-      <div id="results-panel" class="hidden space-y-6">
-
-        <!-- Telemetry Strip -->
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div class="panel rounded-xl p-4">
-            <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Status</p>
-            <p id="res-status" class="mt-1 text-lg font-semibold text-emerald-400">SUCCESS</p>
-            <p id="res-verified-at" class="mt-0.5 text-[11px] text-zinc-500">&mdash;</p>
-          </div>
-          <div class="panel rounded-xl p-4">
-            <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Live Sources</p>
-            <p id="res-sources" class="mt-1 text-lg font-semibold text-white">0</p>
-            <p class="mt-0.5 text-[11px] text-zinc-500">Verified via Olostep</p>
-          </div>
-          <div class="panel rounded-xl p-4">
-            <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Latency</p>
-            <p id="res-latency" class="mt-1 font-mono text-lg font-semibold text-zinc-100">0s</p>
-            <p id="res-breakdown" class="mt-0.5 font-mono text-[10px] text-zinc-500">&mdash;</p>
-          </div>
-          <div class="panel rounded-xl p-4">
-            <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Language</p>
-            <p id="res-lang" class="mt-1 text-lg font-semibold text-white">English</p>
-            <p id="res-category" class="mt-0.5 text-[11px] text-zinc-500">General</p>
-          </div>
-        </div>
-
-        <!-- Verdict + Score Chart -->
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div class="panel flex flex-col justify-between rounded-2xl p-6 lg:col-span-7">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-[11px] font-medium uppercase tracking-wider text-indigo-400">
-                  Executive Verdict &amp; Voice Summary
-                </span>
-                <button onclick="downloadReport()"
-                  class="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-zinc-300 hover:bg-white/[0.08] hover:text-white transition">
-                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                  Export Report
-                </button>
+              <!-- Live Waveform (only while recording) -->
+              <div id="recording-wave" class="hidden items-center gap-0.5 px-2">
+                <div class="wave-bar" style="animation-delay:0.0s"></div>
+                <div class="wave-bar" style="animation-delay:0.15s"></div>
+                <div class="wave-bar" style="animation-delay:0.3s"></div>
+                <div class="wave-bar" style="animation-delay:0.1s"></div>
               </div>
-              <p id="res-winner-reason" class="mt-3.5 text-sm font-medium leading-relaxed text-white"></p>
-              <p id="res-voice-text" class="mt-3 rounded-xl border border-white/[0.06] bg-zinc-950 p-4 text-xs leading-relaxed text-zinc-300"></p>
-            </div>
-            <div id="audio-wrapper" class="mt-4 hidden">
-              <audio id="res-audio" controls class="h-9 w-full"></audio>
-            </div>
-          </div>
 
-          <div class="panel rounded-2xl p-6 lg:col-span-5">
-            <div class="mb-3 flex items-center justify-between">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Decision Matrix Breakdown</h3>
-              <span id="chart-prio-label" class="font-mono text-[11px] text-zinc-500">Balanced</span>
-            </div>
-            <div class="relative h-52 w-full">
-              <canvas id="scoreChart"></canvas>
+              <button id="mic-btn" onclick="toggleRecording('main')" title="Voice Input"
+                class="relative z-10 flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
+                <svg class="h-3.5 w-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                <span id="mic-label">Speak</span>
+              </button>
+
+              <button id="search-btn" onclick="runSearch()"
+                class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-zinc-950 hover:bg-zinc-200 transition disabled:opacity-40">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </button>
             </div>
           </div>
         </div>
 
-        <!-- Comparison Cards -->
-        <div>
+        <!-- Subtle Examples (hidden once results appear) -->
+        <div id="empty-suggestions" class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button onclick="usePrompt('Best coding laptop under 50000 in India')"
+            class="rounded-full border border-white/[0.07] bg-white/[0.02] px-3 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-200 transition">
+            Coding laptop under 50k
+          </button>
+          <button onclick="usePrompt('20000 ke andar best 5G phone compare karo')"
+            class="rounded-full border border-white/[0.07] bg-white/[0.02] px-3 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-200 transition">
+            5G phone under 20k
+          </button>
+          <button onclick="usePrompt('Top rated dental clinics in Indore with fees')"
+            class="rounded-full border border-white/[0.07] bg-white/[0.02] px-3 py-1 text-[11px] text-zinc-400 hover:border-white/20 hover:text-zinc-200 transition">
+            Dental clinics in Indore
+          </button>
+        </div>
+
+        <!-- Compact Recent Sessions (only visible if sessions exist) -->
+        <div id="sessions-bar" class="mt-5 hidden text-center">
+          <p class="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-600">Resume Recent Session</p>
+          <div id="sessions-list" class="flex flex-wrap items-center justify-center gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Minimal Inline Loading Indicator -->
+      <div id="progress-panel" class="mx-auto mt-2 hidden max-w-2xl">
+        <div class="surface-subtle flex items-center justify-between rounded-xl px-4 py-3">
+          <div class="flex items-center gap-2.5">
+            <span class="h-2 w-2 rounded-full bg-indigo-400 animate-ping"></span>
+            <span id="progress-text" class="text-xs text-zinc-300">Analyzing intent...</span>
+          </div>
+          <span id="live-timer" class="font-mono text-[11px] text-zinc-500">0.0s</span>
+        </div>
+      </div>
+
+      <!-- ==================== INSTANT CHAT RESPONSE (Only for greetings / small talk) ==================== -->
+      <div id="chat-panel" class="mx-auto mt-4 hidden max-w-2xl">
+        <div class="surface rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-indigo-400">BolKar AI</span>
+            <span id="chat-meta" class="font-mono text-[10px] text-zinc-500">0.8s</span>
+          </div>
+          <p id="chat-reply-text" class="text-sm leading-relaxed text-zinc-100"></p>
+          <div id="chat-audio-wrap" class="hidden">
+            <audio id="chat-audio" controls class="h-8 w-full"></audio>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== FULL VERIFIED COMPARISON VIEW (Only when needed!) ==================== -->
+      <div id="results-panel" class="mx-auto mt-4 hidden max-w-5xl space-y-5">
+
+        <!-- Compact Single-Line Telemetry Strip -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3 text-xs">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="res-status-pill" class="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">SUCCESS</span>
+            <span id="res-meta-line" class="text-zinc-400"></span>
+          </div>
+          <button onclick="resetToHome()" class="text-[11px] font-medium text-zinc-500 hover:text-zinc-200 transition">
+            New Search
+          </button>
+        </div>
+
+        <!-- Clean Verdict + Compact Voice Player -->
+        <div class="surface rounded-2xl p-5">
+          <p id="res-winner-reason" class="text-sm font-medium leading-relaxed text-white"></p>
+          <p id="res-voice-text" class="mt-2 text-xs leading-relaxed text-zinc-400"></p>
+          <div id="audio-wrapper" class="mt-3.5 hidden">
+            <audio id="res-audio" controls class="h-8 w-full max-w-md"></audio>
+          </div>
+        </div>
+
+        <!-- Progressive Disclosure Sub-Tabs (Zero Wall of Clutter!) -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex rounded-lg border border-white/[0.08] bg-zinc-950 p-1">
+            <button onclick="switchResultView('cards')" id="rview-cards"
+              class="rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-white transition">
+              Verified Options
+            </button>
+            <button onclick="switchResultView('matrix')" id="rview-matrix"
+              class="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition">
+              Score Matrix
+            </button>
+            <button onclick="switchResultView('dispatch')" id="rview-dispatch"
+              class="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition">
+              Inquiry &amp; Sources
+            </button>
+          </div>
+          <button onclick="downloadReport()" class="text-xs font-medium text-zinc-400 hover:text-white transition">
+            Export Report (.txt)
+          </button>
+        </div>
+
+        <!-- Sub-View 1: Verified Option Cards -->
+        <div id="view-cards" class="grid grid-cols-1 gap-4 md:grid-cols-3"></div>
+
+        <!-- Sub-View 2: Score Matrix Chart (Only shown when clicked) -->
+        <div id="view-matrix" class="surface hidden rounded-2xl p-6">
           <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-sm font-semibold uppercase tracking-wider text-zinc-200">Verified Comparison</h3>
-            <span class="font-mono text-[11px] text-zinc-500">Deterministic 0&ndash;100 Weighted Ranking</span>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Deterministic 0&ndash;100 Score Breakdown</h3>
+            <span id="chart-prio-label" class="font-mono text-[11px] text-zinc-500">Balanced</span>
           </div>
-          <div id="options-grid" class="grid grid-cols-1 gap-4 md:grid-cols-3"></div>
+          <div class="relative h-60 w-full">
+            <canvas id="scoreChart"></canvas>
+          </div>
         </div>
 
-        <!-- Multi-Turn Follow-Up & Voice Action Engine -->
-        <div class="panel rounded-2xl p-6">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-white">Multi-Turn Follow-Up &amp; Voice Action Engine</h3>
-              <p class="mt-0.5 text-xs text-zinc-400">Remembers this session. Try: "Book option 1 for tomorrow 5 PM" or "Which option has the best display?"</p>
+        <!-- Sub-View 3: Inquiry & Verified Sources (Only shown when clicked) -->
+        <div id="view-dispatch" class="hidden space-y-4">
+          <div class="surface rounded-2xl p-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Ready-to-Send Inquiry</h3>
+              <div class="flex items-center gap-2">
+                <button onclick="copyInquiry()" class="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 transition">Copy</button>
+                <button onclick="openWhatsApp()" class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/20 transition">WhatsApp</button>
+                <button onclick="openEmail()" class="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] text-indigo-300 hover:bg-indigo-500/20 transition">Email</button>
+              </div>
             </div>
-            <span id="session-id-tag" class="font-mono text-[10px] text-zinc-500"></span>
+            <pre id="res-inquiry" class="whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-zinc-950 p-4 font-sans text-xs text-zinc-300"></pre>
           </div>
+          <div class="surface rounded-2xl p-5">
+            <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-300">Live Olostep Sources</h3>
+            <div id="sources-list" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
 
-          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <!-- Compact Multi-Turn Follow-Up Bar -->
+        <div class="surface rounded-2xl p-4">
+          <div class="flex items-center gap-2">
             <button id="followup-mic-btn" onclick="toggleRecording('followup')"
-              class="relative z-10 flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/10 bg-zinc-900 px-3.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
+              class="relative z-10 flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
               <svg class="h-3.5 w-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-              <span id="followup-mic-label">Voice Command</span>
+              <span id="followup-mic-label">Voice</span>
             </button>
             <input id="followup-input" type="text"
-              placeholder='Speak or type: "Book option 1 for tomorrow 5 PM", "Shortlist option 2", or ask any question...'
+              placeholder='Follow up or command: "Book option 1 for tomorrow 5 PM" or "Compare battery life"'
               onkeydown="if(event.key==='Enter') runFollowup()"
-              class="h-10 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-3.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-indigo-500/70" />
+              class="h-9 flex-1 bg-transparent px-2 text-xs text-white placeholder-zinc-500 outline-none" />
             <button id="followup-send-btn" onclick="runFollowup()"
-              class="h-10 rounded-lg bg-white px-4 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
-              Execute
+              class="h-9 rounded-lg bg-white px-3.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
+              Send
             </button>
           </div>
-
-          <!-- Live Booking Confirmation Receipt (Shown when BOOK/SHORTLIST executes) -->
-          <div id="booking-receipt" class="mt-4 hidden rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4"></div>
-
-          <div id="followup-history" class="mt-4 hidden space-y-2.5"></div>
-        </div>
-
-        <!-- Ready-to-Send Inquiry & Direct Channels -->
-        <div class="panel rounded-2xl p-6">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-white">Ready-to-Send Inquiry &amp; Dispatch</h3>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="copyInquiry()"
-                class="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] transition">
-                Copy Message
-              </button>
-              <button onclick="openWhatsApp()"
-                class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition">
-                Send via WhatsApp
-              </button>
-              <button onclick="openEmail()"
-                class="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 transition">
-                Open Email Draft
-              </button>
-            </div>
-          </div>
-          <pre id="res-inquiry" class="whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-zinc-950 p-4 font-sans text-xs leading-relaxed text-zinc-300"></pre>
+          <div id="followup-history" class="mt-3 hidden space-y-2 border-t border-white/[0.06] pt-3"></div>
         </div>
 
       </div>
     </section>
 
     <!-- ==================== TAB 2: SAVED ACTIONS ==================== -->
-    <section id="tab-actions" class="hidden space-y-6">
+    <section id="tab-actions" class="hidden space-y-5">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-xl font-semibold tracking-tight text-white">Saved Actions &amp; Booking Tracker</h2>
-          <p class="mt-1 text-xs text-zinc-400">Persistent SQLite workflow tracking with downloadable Calendar (.ics) invites.</p>
+          <h2 class="text-lg font-semibold text-white">Saved Actions &amp; Bookings</h2>
+          <p class="text-xs text-zinc-500">Track status and download calendar invites for your confirmed actions.</p>
         </div>
-        <button onclick="loadActions()" class="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
-          Refresh
-        </button>
+        <button onclick="loadActions()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5 transition">Refresh</button>
       </div>
       <div id="actions-list" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== TAB 3: RELIABILITY & PROOF ==================== -->
+    <!-- ==================== TAB 3: EVALUATION & PROOF ==================== -->
     <section id="tab-metrics" class="hidden space-y-6">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-xl font-semibold tracking-tight text-white">System Reliability &amp; Evaluation Audit</h2>
-          <p class="mt-1 text-xs text-zinc-400">Live telemetry from SQLite tracking success rate, fallback recovery, and response latency.</p>
+          <h2 class="text-lg font-semibold text-white">Automated Evaluation &amp; System Reliability</h2>
+          <p class="text-xs text-zinc-500">Reproducible 25-case benchmark scorecard and live SQLite telemetry.</p>
         </div>
-        <button onclick="loadMetrics()" class="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
-          Refresh
-        </button>
+        <button onclick="loadMetrics()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5 transition">Refresh</button>
       </div>
 
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div class="panel rounded-xl p-5">
-          <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Total Live Queries</p>
-          <p id="m-total" class="mt-2 font-mono text-2xl font-semibold text-white">0</p>
+      <!-- 25-Case Automated Benchmark Scorecard -->
+      <div id="benchmark-section" class="surface hidden rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Auditable Benchmark Proof</span>
+            <h3 class="mt-0.5 text-sm font-semibold text-white">25-Case Multilingual &amp; Grounding Evaluation</h3>
+          </div>
+          <span id="bm-date" class="font-mono text-[11px] text-zinc-500"></span>
         </div>
-        <div class="panel rounded-xl p-5">
-          <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Reliability Rate</p>
-          <p id="m-rate" class="mt-2 font-mono text-2xl font-semibold text-emerald-400">100%</p>
+
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">URL Grounding Rate</p>
+            <p id="bm-grounding" class="mt-1 font-mono text-2xl font-semibold text-emerald-400">&mdash;</p>
+            <p id="bm-grounding-sub" class="mt-0.5 text-[11px] text-zinc-500">0% fabricated links</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Voice Command Acc.</p>
+            <p id="bm-voice" class="mt-1 font-mono text-2xl font-semibold text-indigo-400">&mdash;</p>
+            <p class="mt-0.5 text-[11px] text-zinc-500">English / Hinglish / Hindi</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Fallbacks Recovered</p>
+            <p id="bm-fallbacks" class="mt-1 font-mono text-2xl font-semibold text-white">&mdash;</p>
+            <p id="bm-success-sub" class="mt-0.5 text-[11px] text-zinc-500">&mdash;</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Median Latency (p50)</p>
+            <p id="bm-p50" class="mt-1 font-mono text-2xl font-semibold text-zinc-200">&mdash;</p>
+            <p id="bm-mean-sub" class="mt-0.5 text-[11px] text-zinc-500">&mdash;</p>
+          </div>
         </div>
-        <div class="panel rounded-xl p-5">
-          <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Average Latency</p>
-          <p id="m-avg" class="mt-2 font-mono text-2xl font-semibold text-indigo-400">0s</p>
+
+        <details class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-4">
+          <summary class="cursor-pointer text-xs font-medium text-zinc-300 hover:text-white">
+            Inspect All 25 Individual Benchmark Test Cases
+          </summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-[11px]">
+              <thead class="font-mono text-[10px] uppercase text-zinc-500 border-b border-white/[0.06]">
+                <tr>
+                  <th class="py-2 pr-3">ID</th>
+                  <th class="py-2 pr-3">Type</th>
+                  <th class="py-2 pr-3">Test Query / Command</th>
+                  <th class="py-2 pr-3">Result</th>
+                  <th class="py-2 pr-3">Verified</th>
+                  <th class="py-2">Latency</th>
+                </tr>
+              </thead>
+              <tbody id="bm-tbody" class="divide-y divide-white/[0.04] text-zinc-300"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <!-- Live Telemetry Summary -->
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="surface rounded-xl p-4">
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Live Session Queries</p>
+          <p id="m-total" class="mt-1 font-mono text-xl font-semibold text-white">0</p>
         </div>
-        <div class="panel rounded-xl p-5">
-          <p class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Saved Actions</p>
-          <p id="m-saved" class="mt-2 font-mono text-2xl font-semibold text-zinc-100">0</p>
+        <div class="surface rounded-xl p-4">
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Live Reliability</p>
+          <p id="m-rate" class="mt-1 font-mono text-xl font-semibold text-emerald-400">100%</p>
+        </div>
+        <div class="surface rounded-xl p-4">
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Avg Latency</p>
+          <p id="m-avg" class="mt-1 font-mono text-xl font-semibold text-indigo-400">0s</p>
+        </div>
+        <div class="surface rounded-xl p-4">
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Saved Actions</p>
+          <p id="m-saved" class="mt-1 font-mono text-xl font-semibold text-white">0</p>
         </div>
       </div>
 
-      <div class="panel rounded-2xl p-6">
-        <h3 class="mb-4 text-xs font-semibold uppercase tracking-wider text-zinc-300">Response Latency Trend (Seconds)</h3>
-        <div class="relative h-56 w-full">
+      <div class="surface rounded-2xl p-5">
+        <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">Live Query Latency Trend (s)</h3>
+        <div class="relative h-48 w-full">
           <canvas id="latencyChart"></canvas>
-        </div>
-      </div>
-
-      <div class="panel overflow-hidden rounded-2xl">
-        <div class="border-b border-white/[0.07] px-6 py-4">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Execution Audit Log</h3>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-zinc-950 font-mono text-[10px] uppercase text-zinc-500">
-              <tr>
-                <th class="px-5 py-3">ID</th>
-                <th class="px-5 py-3">User Query</th>
-                <th class="px-5 py-3">Language</th>
-                <th class="px-5 py-3">Sources</th>
-                <th class="px-5 py-3">Latency</th>
-                <th class="px-5 py-3">Status</th>
-                <th class="px-5 py-3">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody id="logs-tbody" class="divide-y divide-white/[0.05] text-zinc-300"></tbody>
-          </table>
         </div>
       </div>
     </section>
 
   </main>
 
+  <!-- ==================== REAL ACTION / BOOKING MODAL ==================== -->
+  <div id="booking-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="surface w-full max-w-md rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-indigo-400">Action Execution</span>
+          <h3 id="modal-title" class="mt-1 text-base font-semibold text-white">Confirm Booking</h3>
+        </div>
+        <button onclick="closeBookingModal()" class="text-xs text-zinc-500 hover:text-white">Close</button>
+      </div>
+
+      <!-- Step A: Confirm Details Form -->
+      <div id="modal-form" class="mt-5 space-y-3.5">
+        <div class="surface-subtle rounded-xl p-3 text-xs">
+          <p class="font-medium text-white" id="modal-item-name"></p>
+          <p class="mt-0.5 text-zinc-400" id="modal-item-meta"></p>
+        </div>
+        <div>
+          <label class="block font-mono text-[10px] uppercase text-zinc-500 mb-1">Your Name</label>
+          <input id="modal-user-name" type="text" placeholder="Enter your name"
+            class="w-full rounded-lg border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block font-mono text-[10px] uppercase text-zinc-500 mb-1">Preferred Schedule / Delivery Note</label>
+          <input id="modal-schedule" type="text" placeholder="e.g., Tomorrow 5:00 PM / Express delivery"
+            class="w-full rounded-lg border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500" />
+        </div>
+        <button onclick="confirmBookingModal()"
+          class="w-full rounded-xl bg-white py-2.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
+          Confirm &amp; Generate Action Pass
+        </button>
+      </div>
+
+      <!-- Step B: Confirmed Pass -->
+      <div id="modal-confirmed" class="mt-5 hidden space-y-4">
+        <div class="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300">Confirmed</span>
+            <span id="pass-ref" class="font-mono text-[11px] text-zinc-300">REF</span>
+          </div>
+          <p id="pass-item" class="mt-2 text-sm font-semibold text-white"></p>
+          <p id="pass-notes" class="mt-1 text-xs text-zinc-400"></p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2">
+          <a id="pass-ics-link" href="#" download
+            class="block w-full rounded-lg bg-white py-2.5 text-center text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
+            Download Calendar Invite (.ics)
+          </a>
+          <div class="grid grid-cols-2 gap-2">
+            <a id="pass-source-link" href="#" target="_blank" rel="noopener noreferrer"
+              class="block rounded-lg border border-white/10 py-2 text-center text-xs font-medium text-zinc-200 hover:bg-white/5 transition">
+              Open Official Page
+            </a>
+            <button onclick="openWhatsApp()"
+              class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition">
+              Send via WhatsApp
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
-    let currentPriority = 'Balanced';
     let lastResult = null;
     let currentSessionId = null;
     let conversationHistory = [];
+    let modalOptionIndex = null;
     let scoreChartInstance = null;
     let latencyChartInstance = null;
 
@@ -483,15 +498,11 @@
 
     function showToast(msg, isError = false) {
       const toast = document.getElementById('toast');
-      const dot = document.getElementById('toast-dot');
       document.getElementById('toast-msg').textContent = msg;
-      dot.className = `h-2 w-2 rounded-full ${isError ? 'bg-red-400' : 'bg-emerald-400'}`;
+      document.getElementById('toast-dot').className = `h-1.5 w-1.5 rounded-full ${isError ? 'bg-red-400' : 'bg-emerald-400'}`;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
-      setTimeout(() => {
-        toast.classList.add('hidden');
-        toast.classList.remove('flex');
-      }, 3400);
+      setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 3200);
     }
 
     function switchTab(tab) {
@@ -499,10 +510,10 @@
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`nav-${t}`);
         if (t === tab) {
-          btn.classList.add('bg-zinc-800', 'text-white');
+          btn.classList.add('bg-white/[0.08]', 'text-white');
           btn.classList.remove('text-zinc-400');
         } else {
-          btn.classList.remove('bg-zinc-800', 'text-white');
+          btn.classList.remove('bg-white/[0.08]', 'text-white');
           btn.classList.add('text-zinc-400');
         }
       });
@@ -510,16 +521,47 @@
       if (tab === 'metrics') loadMetrics();
     }
 
-    function setPriority(prio) {
-      currentPriority = prio;
-      ['Balanced', 'Budget', 'Quality'].forEach(p => {
-        const el = document.getElementById(`prio-${p}`);
-        if (p === prio) {
-          el.className = 'prio-btn rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition';
+    function setCompactHero(compact) {
+      const hero = document.getElementById('hero-wrapper');
+      const heading = document.getElementById('hero-heading');
+      const suggestions = document.getElementById('empty-suggestions');
+      const sessions = document.getElementById('sessions-bar');
+      if (compact) {
+        hero.classList.remove('pt-14', 'pb-6');
+        hero.classList.add('pt-0', 'pb-2');
+        heading.classList.add('hidden');
+        suggestions.classList.add('hidden');
+        sessions.classList.add('hidden');
+      } else {
+        hero.classList.add('pt-14', 'pb-6');
+        hero.classList.remove('pt-0', 'pb-2');
+        heading.classList.remove('hidden');
+        suggestions.classList.remove('hidden');
+        loadRecentSessions();
+      }
+    }
+
+    function resetToHome() {
+      switchTab('concierge');
+      document.getElementById('results-panel').classList.add('hidden');
+      document.getElementById('chat-panel').classList.add('hidden');
+      document.getElementById('query-input').value = '';
+      setCompactHero(false);
+    }
+
+    function switchResultView(view) {
+      ['cards', 'matrix', 'dispatch'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`rview-${v}`);
+        if (v === view) {
+          btn.classList.add('bg-zinc-800', 'text-white');
+          btn.classList.remove('text-zinc-400');
         } else {
-          el.className = 'prio-btn rounded-md border border-white/[0.07] bg-transparent px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition';
+          btn.classList.remove('bg-zinc-800', 'text-white');
+          btn.classList.add('text-zinc-400');
         }
       });
+      if (view === 'matrix' && lastResult) renderScoreChart(lastResult.options || []);
     }
 
     function usePrompt(text) {
@@ -527,7 +569,7 @@
       runSearch();
     }
 
-    // --- Persistent Session Memory ---
+    // --- Sessions ---
     async function loadRecentSessions() {
       try {
         const res = await fetch('/api/sessions');
@@ -535,15 +577,12 @@
         const sessions = data.sessions || [];
         const bar = document.getElementById('sessions-bar');
         const list = document.getElementById('sessions-list');
-        if (!sessions.length) {
-          bar.classList.add('hidden');
-          return;
-        }
+        if (!sessions.length) { bar.classList.add('hidden'); return; }
         bar.classList.remove('hidden');
-        list.innerHTML = sessions.slice(0, 5).map(s => `
+        list.innerHTML = sessions.slice(0, 4).map(s => `
           <button onclick="resumeSession(${s.id})"
-            class="rounded-md border border-indigo-500/25 bg-indigo-500/[0.07] px-2.5 py-1 text-[11px] text-indigo-200 hover:bg-indigo-500/20 transition">
-            #${s.id}: ${s.user_query.length > 34 ? s.user_query.slice(0, 34) + '...' : s.user_query}
+            class="rounded-full border border-white/[0.08] bg-zinc-900/70 px-3 py-1 text-[11px] text-zinc-400 hover:border-indigo-500/40 hover:text-zinc-100 transition">
+            ${s.user_query.length > 36 ? s.user_query.slice(0, 36) + '...' : s.user_query}
           </button>
         `).join('');
       } catch {}
@@ -558,31 +597,12 @@
         lastResult = session.result;
         conversationHistory = session.chat_history || [];
         document.getElementById('query-input').value = session.user_query;
-        renderResults(lastResult, false);
-        renderChatHistory();
-        showToast(`Resumed Session #${session.id} with conversation memory.`);
+        setCompactHero(true);
+        renderComparisonResults(lastResult, false);
+        showToast('Resumed session with conversation memory.');
       } catch {
         showToast('Could not restore session.', true);
       }
-    }
-
-    function renderChatHistory() {
-      const box = document.getElementById('followup-history');
-      if (!conversationHistory.length) {
-        box.classList.add('hidden');
-        box.innerHTML = '';
-        return;
-      }
-      box.classList.remove('hidden');
-      box.innerHTML = [...conversationHistory].reverse().map(turn => `
-        <div class="rounded-xl border border-white/[0.07] bg-zinc-950 p-4 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <p class="font-mono text-[11px] text-zinc-500">USER &gt; ${turn.user}</p>
-            <span class="font-mono text-[10px] text-zinc-600">${turn.action || 'ANSWER'}</span>
-          </div>
-          <p class="text-xs leading-relaxed text-zinc-200">${turn.assistant}</p>
-        </div>
-      `).join('');
     }
 
     // --- Voice Recording ---
@@ -596,124 +616,100 @@
         activeRecTarget = target;
         audioChunks = [];
         mediaRecorder = new MediaRecorder(stream);
-
-        mediaRecorder.ondataavailable = e => {
-          if (e.data.size > 0) audioChunks.push(e.data);
-        };
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
         mediaRecorder.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
           resetMicUI();
           const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
           await processAudioBlob(blob, activeRecTarget);
         };
-
         mediaRecorder.start();
         setMicRecordingUI(target);
       } catch {
-        showToast('Microphone permission denied or unavailable.', true);
+        showToast('Microphone unavailable or permission denied.', true);
       }
     }
 
     function setMicRecordingUI(target) {
       if (target === 'main') {
         const btn = document.getElementById('mic-btn');
-        btn.classList.add('mic-pulse', 'bg-red-600', 'border-red-500/50', 'hover:bg-red-500');
-        btn.classList.remove('bg-indigo-600', 'border-indigo-500/40', 'hover:bg-indigo-500');
-        document.getElementById('mic-label').textContent = 'Stop & Verify';
-        document.getElementById('recording-bar').classList.remove('hidden');
-        document.getElementById('recording-bar').classList.add('flex');
+        btn.classList.add('mic-pulse', 'bg-red-600', 'border-red-500', 'text-white');
+        btn.classList.remove('bg-zinc-900', 'text-zinc-200');
+        document.getElementById('mic-label').textContent = 'Stop';
+        document.getElementById('recording-wave').classList.remove('hidden');
+        document.getElementById('recording-wave').classList.add('flex');
       } else {
         const btn = document.getElementById('followup-mic-btn');
         btn.classList.add('mic-pulse', 'bg-red-600', 'text-white');
-        btn.classList.remove('bg-zinc-900', 'text-zinc-200');
-        document.getElementById('followup-mic-label').textContent = 'Stop & Execute';
+        document.getElementById('followup-mic-label').textContent = 'Stop';
       }
     }
 
     function resetMicUI() {
       const btn = document.getElementById('mic-btn');
-      btn.classList.remove('mic-pulse', 'bg-red-600', 'border-red-500/50', 'hover:bg-red-500');
-      btn.classList.add('bg-indigo-600', 'border-indigo-500/40', 'hover:bg-indigo-500');
-      document.getElementById('mic-label').textContent = 'Voice Input';
-      document.getElementById('recording-bar').classList.add('hidden');
-      document.getElementById('recording-bar').classList.remove('flex');
+      btn.classList.remove('mic-pulse', 'bg-red-600', 'border-red-500', 'text-white');
+      btn.classList.add('bg-zinc-900', 'text-zinc-200');
+      document.getElementById('mic-label').textContent = 'Speak';
+      document.getElementById('recording-wave').classList.add('hidden');
+      document.getElementById('recording-wave').classList.remove('flex');
 
       const fbtn = document.getElementById('followup-mic-btn');
       fbtn.classList.remove('mic-pulse', 'bg-red-600', 'text-white');
-      fbtn.classList.add('bg-zinc-900', 'text-zinc-200');
-      document.getElementById('followup-mic-label').textContent = 'Voice Command';
+      document.getElementById('followup-mic-label').textContent = 'Voice';
     }
 
     async function processAudioBlob(blob, target) {
-      showToast('Transcribing audio...');
+      showToast('Transcribing voice...');
       const formData = new FormData();
       formData.append('file', blob, 'recording.webm');
       try {
         const res = await fetch('/api/transcribe', { method: 'POST', body: formData });
-        if (!res.ok) throw new Error('Transcription failed');
+        if (!res.ok) throw new Error();
         const data = await res.json();
         if (target === 'main') {
           document.getElementById('query-input').value = data.transcript;
-          showToast(`Transcribed: "${data.transcript}"`);
           await runSearch();
         } else {
           document.getElementById('followup-input').value = data.transcript;
-          showToast(`Command: "${data.transcript}"`);
           await runFollowup();
         }
       } catch {
-        showToast('Could not transcribe audio. Please try again.', true);
+        showToast('Could not transcribe audio.', true);
       }
     }
 
-    // --- Stepper ---
+    // --- Minimal Progress Timer ---
     let timerInterval = null;
-    let stepTimers = [];
+    let statusTimers = [];
 
-    function startProgressStepper() {
+    function startLoader() {
       document.getElementById('progress-panel').classList.remove('hidden');
-      [1, 2, 3, 4].forEach(i => document.getElementById(`step-${i}`).classList.remove('step-active', 'step-done'));
-
       const start = Date.now();
+      document.getElementById('progress-text').textContent = 'Analyzing language & intent...';
       timerInterval = setInterval(() => {
         document.getElementById('live-timer').textContent = ((Date.now() - start) / 1000).toFixed(1) + 's';
       }, 100);
-
-      document.getElementById('step-1').classList.add('step-active');
-      stepTimers.push(setTimeout(() => {
-        document.getElementById('step-1').classList.replace('step-active', 'step-done');
-        document.getElementById('step-2').classList.add('step-active');
-      }, 1300));
-      stepTimers.push(setTimeout(() => {
-        document.getElementById('step-2').classList.replace('step-active', 'step-done');
-        document.getElementById('step-3').classList.add('step-active');
-      }, 6500));
-      stepTimers.push(setTimeout(() => {
-        document.getElementById('step-3').classList.replace('step-active', 'step-done');
-        document.getElementById('step-4').classList.add('step-active');
-      }, 10500));
+      statusTimers.push(setTimeout(() => { document.getElementById('progress-text').textContent = 'Fetching live web sources via Olostep...'; }, 1400));
+      statusTimers.push(setTimeout(() => { document.getElementById('progress-text').textContent = 'Verifying prices, URLs & computing decision scores...'; }, 7500));
     }
 
-    function stopProgressStepper() {
+    function stopLoader() {
       clearInterval(timerInterval);
-      stepTimers.forEach(clearTimeout);
-      stepTimers = [];
+      statusTimers.forEach(clearTimeout);
+      statusTimers = [];
       document.getElementById('progress-panel').classList.add('hidden');
     }
 
-    // --- Main Search ---
+    // --- Main Search / Chat Router ---
     async function runSearch() {
       const query = document.getElementById('query-input').value.trim();
-      if (!query) {
-        showToast('Enter a query or use Voice Input first.', true);
-        return;
-      }
+      if (!query) return;
 
-      const searchBtn = document.getElementById('search-btn');
-      searchBtn.disabled = true;
-      searchBtn.textContent = 'Running...';
+      document.getElementById('search-btn').disabled = true;
       document.getElementById('results-panel').classList.add('hidden');
-      startProgressStepper();
+      document.getElementById('chat-panel').classList.add('hidden');
+      setCompactHero(true);
+      startLoader();
 
       try {
         const res = await fetch('/api/search', {
@@ -721,137 +717,142 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             query,
-            priority: currentPriority,
+            priority: document.getElementById('priority-select').value,
             language_pref: document.getElementById('lang-select').value,
           }),
         });
         if (!res.ok) {
           const err = await res.json();
-          throw new Error(err.detail || 'Search failed');
+          throw new Error(err.detail || 'Request failed');
         }
         const data = await res.json();
-        lastResult = data;
-        currentSessionId = data.session_id || null;
-        conversationHistory = [];
-        renderResults(data, true);
-        refreshActionBadge();
-        loadRecentSessions();
+
+        // Progressive Disclosure: Render clean CHAT bubble for greetings, full workspace ONLY for comparisons!
+        if (data.mode === 'CHAT') {
+          document.getElementById('chat-panel').classList.remove('hidden');
+          document.getElementById('chat-reply-text').textContent = data.voice_summary;
+          document.getElementById('chat-meta').textContent = `${data.detected_language} · ${data.metrics.response_time_sec}s`;
+          const wrap = document.getElementById('chat-audio-wrap');
+          const audio = document.getElementById('chat-audio');
+          if (data.audio_base64) {
+            audio.src = `data:audio/mp3;base64,${data.audio_base64}`;
+            wrap.classList.remove('hidden');
+            audio.play().catch(() => {});
+          } else {
+            wrap.classList.add('hidden');
+          }
+        } else {
+          lastResult = data;
+          currentSessionId = data.session_id || null;
+          conversationHistory = [];
+          renderComparisonResults(data, true);
+          refreshActionBadge();
+        }
       } catch (err) {
         showToast(`Error: ${err.message}`, true);
       } finally {
-        stopProgressStepper();
-        searchBtn.disabled = false;
-        searchBtn.textContent = 'Verify Live';
+        stopLoader();
+        document.getElementById('search-btn').disabled = false;
       }
     }
 
-    function renderResults(data, autoPlayAudio = true) {
+    function renderComparisonResults(data, autoPlayAudio = true) {
       document.getElementById('results-panel').classList.remove('hidden');
-      document.getElementById('booking-receipt').classList.add('hidden');
-      document.getElementById('session-id-tag').textContent = currentSessionId ? `SESSION #${currentSessionId}` : '';
+      switchResultView('cards');
 
       const m = data.metrics;
-      const statusEl = document.getElementById('res-status');
-      statusEl.textContent = m.status;
-      statusEl.className = `mt-1 text-lg font-semibold ${m.status === 'SUCCESS' ? 'text-emerald-400' : 'text-amber-400'}`;
-      document.getElementById('res-verified-at').textContent = `Verified ${m.verified_at}`;
-      document.getElementById('res-sources').textContent = m.sources_count;
-      document.getElementById('res-latency').textContent = `${m.response_time_sec}s`;
-      if (m.breakdown) {
-        document.getElementById('res-breakdown').textContent =
-          `Plan ${m.breakdown.plan}s / Olostep ${m.breakdown.olostep}s / AI ${m.breakdown.analysis}s`;
-      }
-      document.getElementById('res-lang').textContent = data.detected_language;
-      document.getElementById('res-category').textContent = data.category;
+      const pill = document.getElementById('res-status-pill');
+      pill.textContent = m.status;
+      pill.className = `rounded border px-2 py-0.5 font-mono text-[10px] font-medium ${
+        m.status === 'SUCCESS'
+          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+      }`;
+      document.getElementById('res-meta-line').textContent =
+        `${m.sources_count} live sources · ${m.response_time_sec}s · ${data.detected_language} · Verified ${m.verified_at}`;
 
       document.getElementById('res-winner-reason').textContent = data.winner_reason;
       document.getElementById('res-voice-text').textContent = data.voice_summary;
-      document.getElementById('res-inquiry').textContent = data.inquiry_message || 'No inquiry generated.';
+      document.getElementById('res-inquiry').textContent = data.inquiry_message || '';
       document.getElementById('chart-prio-label').textContent = `${data.priority} Weighting`;
 
-      const audioWrapper = document.getElementById('audio-wrapper');
+      const audioWrap = document.getElementById('audio-wrapper');
       const audioEl = document.getElementById('res-audio');
       if (data.audio_base64) {
         audioEl.src = `data:audio/mp3;base64,${data.audio_base64}`;
-        audioWrapper.classList.remove('hidden');
+        audioWrap.classList.remove('hidden');
         if (autoPlayAudio) audioEl.play().catch(() => {});
       } else {
-        audioWrapper.classList.add('hidden');
+        audioWrap.classList.add('hidden');
       }
 
-      const grid = document.getElementById('options-grid');
+      // Sources list
+      document.getElementById('sources-list').innerHTML = (data.sources || []).map((s, i) => `
+        <a href="${s.url}" target="_blank" rel="noopener noreferrer"
+          class="flex items-center justify-between rounded-lg border border-white/[0.06] bg-zinc-950 px-3 py-2 text-zinc-300 hover:border-white/20 hover:text-white transition">
+          <span class="truncate pr-4">${i + 1}. ${s.title || s.url}</span>
+          <span class="shrink-0 font-mono text-[10px] text-indigo-400">OPEN</span>
+        </a>
+      `).join('');
+
+      // Option Cards
+      const grid = document.getElementById('view-cards');
       grid.innerHTML = '';
       (data.options || []).forEach((opt, i) => {
-        const rank = i + 1;
-        const isWinner = rank === 1;
-        const badgeHtml = opt.verified
-          ? `<span class="inline-flex items-center rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">VERIFIED</span>`
-          : `<span class="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-300">UNVERIFIED</span>`;
+        const isWinner = i === 0;
+        const badge = opt.verified
+          ? `<span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">VERIFIED</span>`
+          : `<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">UNVERIFIED</span>`;
 
-        const prosHtml = (opt.pros || []).map(p => `<li class="flex gap-2"><span class="font-mono text-emerald-400">+</span><span>${p}</span></li>`).join('');
-        const consHtml = (opt.cons || []).map(c => `<li class="flex gap-2"><span class="font-mono text-zinc-500">-</span><span>${c}</span></li>`).join('');
+        const pros = (opt.pros || []).map(p => `<li class="flex gap-1.5"><span class="text-emerald-400">+</span><span>${p}</span></li>`).join('');
+        const cons = (opt.cons || []).map(c => `<li class="flex gap-1.5"><span class="text-zinc-500">-</span><span>${c}</span></li>`).join('');
 
         const card = document.createElement('div');
-        card.className = `panel panel-hover flex flex-col justify-between rounded-2xl p-5 ${isWinner ? 'border-indigo-500/50' : ''}`;
+        card.className = `surface flex flex-col justify-between rounded-2xl p-5 ${isWinner ? 'border-indigo-500/45' : ''}`;
         card.innerHTML = `
           <div>
             <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-[11px] font-semibold uppercase tracking-wider ${isWinner ? 'text-indigo-400' : 'text-zinc-500'}">
-                ${isWinner ? 'Rank #1 — Top Pick' : `Rank #${rank}`}
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider ${isWinner ? 'text-indigo-400' : 'text-zinc-500'}">
+                ${isWinner ? 'Rank #1 — Recommended' : `Rank #${i + 1}`}
               </span>
-              ${badgeHtml}
+              ${badge}
             </div>
-            <h4 class="mt-2.5 text-sm font-semibold leading-snug text-white">${opt.name}</h4>
+            <h4 class="mt-2.5 text-sm font-semibold text-white leading-snug">${opt.name}</h4>
 
-            <div class="mt-4 rounded-xl border border-white/[0.06] bg-zinc-950 p-3.5">
-              <div class="flex items-baseline justify-between">
-                <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Decision Score</span>
-                <span class="font-mono text-xl font-semibold text-white">${opt.decision_score}<span class="text-xs text-zinc-500">/100</span></span>
-              </div>
-              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                <div class="h-full rounded-full bg-indigo-500" style="width:${opt.decision_score}%"></div>
-              </div>
+            <div class="mt-3.5 flex items-baseline justify-between">
+              <span class="text-xs text-zinc-400">${opt.price || 'Not Verified'}</span>
+              <span class="font-mono text-sm font-semibold text-white">${opt.decision_score}<span class="text-[10px] text-zinc-500">/100</span></span>
             </div>
+            <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div class="h-full rounded-full bg-indigo-500" style="width:${opt.decision_score}%"></div>
+            </div>
+            <p class="mt-2 text-[11px] text-zinc-500">Trust: ${opt.rating_or_trust || 'Not Verified'}</p>
 
-            <div class="mt-4 space-y-1.5 text-xs">
-              <p><span class="text-zinc-500">Price:</span> <span class="font-semibold text-zinc-100">${opt.price || 'Not Verified'}</span></p>
-              <p><span class="text-zinc-500">Rating / Trust:</span> <span class="text-zinc-300">${opt.rating_or_trust || 'Not Verified'}</span></p>
-            </div>
-
-            <div class="mt-4 space-y-2 text-xs text-zinc-300">
-              <ul class="space-y-1">${prosHtml}</ul>
-              <ul class="space-y-1 text-zinc-500">${consHtml}</ul>
-            </div>
+            <ul class="mt-3.5 space-y-1 text-xs text-zinc-300">${pros}</ul>
+            <ul class="mt-1.5 space-y-1 text-xs text-zinc-500">${cons}</ul>
           </div>
 
-          <div class="mt-5 space-y-2 border-t border-white/[0.07] pt-4">
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="saveOption(${i}, 'Shortlisted')"
-                class="rounded-lg border border-white/10 bg-white/[0.03] py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] transition">
-                Shortlist
-              </button>
-              <button onclick="saveOption(${i}, 'Booked')"
-                class="rounded-lg bg-white py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
-                Book Now
-              </button>
-            </div>
-            <a href="${opt.source_url || '#'}" target="_blank" rel="noopener noreferrer"
-              class="block w-full rounded-lg border border-white/[0.06] py-1.5 text-center text-[11px] font-medium text-zinc-400 hover:text-white transition">
-              Open Live Source
-            </a>
+          <div class="mt-5 grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-3.5">
+            <button onclick="quickShortlist(${i})"
+              class="rounded-lg border border-white/10 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition">
+              Shortlist
+            </button>
+            <button onclick="openBookingModal(${i})"
+              class="rounded-lg bg-white py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
+              Book / Order
+            </button>
           </div>
         `;
         grid.appendChild(card);
       });
 
-      renderScoreChart(data.options || []);
       renderChatHistory();
     }
 
     function renderScoreChart(options) {
       const ctx = document.getElementById('scoreChart').getContext('2d');
       if (scoreChartInstance) scoreChartInstance.destroy();
-      const labels = options.map(o => o.name.length > 20 ? o.name.slice(0, 20) + '...' : o.name);
+      const labels = options.map(o => o.name.length > 22 ? o.name.slice(0, 22) + '...' : o.name);
       scoreChartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -859,7 +860,7 @@
           datasets: [
             { label: 'Value', data: options.map(o => o.scores?.value || 0), backgroundColor: '#6366F1', borderRadius: 4 },
             { label: 'Quality', data: options.map(o => o.scores?.quality || 0), backgroundColor: '#10B981', borderRadius: 4 },
-            { label: 'Trust', data: options.map(o => o.scores?.trust || 0), backgroundColor: '#71717A', borderRadius: 4 },
+            { label: 'Trust', data: options.map(o => o.scores?.trust || 0), backgroundColor: '#52525B', borderRadius: 4 },
           ],
         },
         options: {
@@ -867,17 +868,85 @@
           maintainAspectRatio: false,
           scales: {
             y: { beginAtZero: true, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#71717A', font: { size: 10 } } },
-            x: { grid: { display: false }, ticks: { color: '#A1A1AA', font: { size: 10 } } },
+            x: { grid: { display: false }, ticks: { color: '#A1A1AA', font: { size: 11 } } },
           },
-          plugins: {
-            legend: { labels: { color: '#A1A1AA', boxWidth: 10, font: { size: 11 } } },
-          },
+          plugins: { legend: { labels: { color: '#A1A1AA', boxWidth: 10, font: { size: 11 } } } },
         },
       });
     }
 
-    async function saveOption(index, status) {
+    // --- Real Booking / Action Modal ---
+    function openBookingModal(index, prefillSchedule = '') {
       if (!lastResult || !lastResult.options[index]) return;
+      modalOptionIndex = index;
+      const opt = lastResult.options[index];
+      document.getElementById('modal-title').textContent = 'Confirm Booking / Order Action';
+      document.getElementById('modal-item-name').textContent = opt.name;
+      document.getElementById('modal-item-meta').textContent = `Price: ${opt.price || 'Not Verified'} · Score: ${opt.decision_score}/100`;
+      document.getElementById('modal-schedule').value = prefillSchedule;
+      document.getElementById('modal-form').classList.remove('hidden');
+      document.getElementById('modal-confirmed').classList.add('hidden');
+      const modal = document.getElementById('booking-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function showConfirmedPassModal(item) {
+      document.getElementById('modal-title').textContent = 'Action Pass Confirmed';
+      document.getElementById('pass-ref').textContent = `REF: ${item.ref_code}`;
+      document.getElementById('pass-item').textContent = item.title;
+      document.getElementById('pass-notes').textContent = item.booking_details || 'Saved to your Actions tracker.';
+      document.getElementById('pass-ics-link').href = item.calendar_url;
+      document.getElementById('pass-source-link').href = item.source_url || '#';
+      document.getElementById('modal-form').classList.add('hidden');
+      document.getElementById('modal-confirmed').classList.remove('hidden');
+      const modal = document.getElementById('booking-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBookingModal() {
+      const modal = document.getElementById('booking-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function confirmBookingModal() {
+      const opt = lastResult.options[modalOptionIndex];
+      const name = document.getElementById('modal-user-name').value.trim();
+      const sched = document.getElementById('modal-schedule').value.trim();
+      const notes = [name ? `Booked by: ${name}` : '', sched ? `Schedule/Note: ${sched}` : ''].filter(Boolean).join(' · ') || 'Confirmed via BolKar AI';
+
+      try {
+        const res = await fetch('/api/actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: opt.name,
+            category: lastResult.category || 'General',
+            price_info: opt.price || 'Not Verified',
+            decision_score: opt.decision_score || 0,
+            source_url: opt.source_url || '',
+            notes,
+            status: 'Booked',
+          }),
+        });
+        if (!res.ok) throw new Error();
+        const saved = await res.json();
+        refreshActionBadge();
+        showConfirmedPassModal({
+          ref_code: saved.ref_code,
+          title: opt.name,
+          booking_details: notes,
+          calendar_url: saved.calendar_url,
+          source_url: opt.source_url,
+        });
+      } catch {
+        showToast('Could not confirm booking.', true);
+      }
+    }
+
+    async function quickShortlist(index) {
       const opt = lastResult.options[index];
       try {
         const res = await fetch('/api/actions', {
@@ -890,55 +959,33 @@
             decision_score: opt.decision_score || 0,
             source_url: opt.source_url || '',
             notes: `Query: ${lastResult.user_query}`,
-            status,
+            status: 'Shortlisted',
           }),
         });
-        if (!res.ok) throw new Error('Save failed');
-        const saved = await res.json();
-        showToast(`${status}: "${opt.name}"`);
+        if (!res.ok) throw new Error();
+        showToast(`Shortlisted "${opt.name}"`);
         refreshActionBadge();
-        if (status === 'Booked') {
-          showBookingReceipt({
-            ref_code: `BK-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(saved.id).padStart(3,'0')}`,
-            title: opt.name,
-            status: 'Booked',
-            booking_details: 'Direct booking confirmed from Concierge.',
-            calendar_url: saved.calendar_url,
-          });
-        }
       } catch {
-        showToast('Could not save action.', true);
+        showToast('Save failed.', true);
       }
     }
 
-    function showBookingReceipt(item) {
-      const box = document.getElementById('booking-receipt');
+    // --- Follow-up & Voice Commands ---
+    function renderChatHistory() {
+      const box = document.getElementById('followup-history');
+      if (!conversationHistory.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
       box.classList.remove('hidden');
-      box.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-300">${item.status}</span>
-              <span class="font-mono text-xs text-zinc-400">REF: ${item.ref_code}</span>
-            </div>
-            <p class="mt-1.5 text-sm font-semibold text-white">${item.title}</p>
-            <p class="text-xs text-zinc-400">${item.booking_details}</p>
+      box.innerHTML = [...conversationHistory].reverse().map(t => `
+        <div class="rounded-lg bg-zinc-950/70 px-3.5 py-2.5 text-xs space-y-1">
+          <div class="flex justify-between font-mono text-[10px] text-zinc-500">
+            <span>YOU: ${t.user}</span>
+            <span>${t.action || 'ANSWER'}</span>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <a href="${item.calendar_url}" download
-              class="rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 transition">
-              Download Calendar Invite (.ics)
-            </a>
-            <button onclick="openWhatsApp()"
-              class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 transition">
-              Send via WhatsApp
-            </button>
-          </div>
+          <p class="text-zinc-200">${t.assistant}</p>
         </div>
-      `;
+      `).join('');
     }
 
-    // --- Multi-Turn Follow-up & Voice Commands ---
     async function runFollowup() {
       const input = document.getElementById('followup-input');
       const msg = input.value.trim();
@@ -947,7 +994,6 @@
       const btn = document.getElementById('followup-send-btn');
       btn.disabled = true;
       btn.textContent = '...';
-
       try {
         const res = await fetch('/api/followup', {
           method: 'POST',
@@ -959,73 +1005,53 @@
             conversation_history: conversationHistory,
           }),
         });
-        if (!res.ok) throw new Error('Follow-up failed');
+        if (!res.ok) throw new Error();
         const data = await res.json();
-
-        conversationHistory.push({
-          user: msg,
-          assistant: data.reply,
-          action: data.action,
-        });
+        conversationHistory.push({ user: msg, assistant: data.reply, action: data.action });
         renderChatHistory();
         input.value = '';
 
         if (data.saved_item) {
-          showBookingReceipt(data.saved_item);
-          showToast(`Action executed: ${data.saved_item.status} "${data.saved_item.title}"`);
           refreshActionBadge();
+          if (data.action === 'BOOK') {
+            showConfirmedPassModal(data.saved_item);
+          } else {
+            showToast(`Shortlisted "${data.saved_item.title}"`);
+          }
         }
         if (data.audio_base64) {
-          const audio = new Audio(`data:audio/mp3;base64,${data.audio_base64}`);
-          audio.play().catch(() => {});
+          new Audio(`data:audio/mp3;base64,${data.audio_base64}`).play().catch(() => {});
         }
       } catch {
-        showToast('Follow-up failed. Please try again.', true);
+        showToast('Follow-up failed.', true);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Execute';
+        btn.textContent = 'Send';
       }
     }
 
     function copyInquiry() {
       navigator.clipboard.writeText(document.getElementById('res-inquiry').textContent);
-      showToast('Inquiry message copied to clipboard.');
+      showToast('Inquiry copied.');
     }
-
     function openWhatsApp() {
-      const text = encodeURIComponent(document.getElementById('res-inquiry').textContent);
-      window.open(`https://wa.me/?text=${text}`, '_blank');
+      window.open(`https://wa.me/?text=${encodeURIComponent(document.getElementById('res-inquiry').textContent)}`, '_blank');
     }
-
     function openEmail() {
-      const subject = encodeURIComponent(`Inquiry via BolKar AI: ${lastResult?.options?.[0]?.name || 'Booking Request'}`);
-      const body = encodeURIComponent(document.getElementById('res-inquiry').textContent);
-      window.location.href = `mailto:?subject=${subject}&body=${body}`;
+      const subject = encodeURIComponent(`Inquiry: ${lastResult?.options?.[0]?.name || 'BolKar AI'}`);
+      window.location.href = `mailto:?subject=${subject}&body=${encodeURIComponent(document.getElementById('res-inquiry').textContent)}`;
     }
-
     function downloadReport() {
       if (!lastResult) return;
-      let lines = [
-        `BolKar AI — Verified Comparison Report`,
-        `Query: ${lastResult.user_query}`,
-        `Weighting: ${lastResult.priority} | Verified At: ${lastResult.metrics.verified_at}`,
-        `Executive Verdict: ${lastResult.winner_reason}`,
-        `\n--- VERIFIED OPTIONS ---`,
-      ];
-      (lastResult.options || []).forEach((o, i) => {
-        lines.push(`${i + 1}. ${o.name} (Score: ${o.decision_score}/100)`);
-        lines.push(`   Price: ${o.price} | Rating: ${o.rating_or_trust}`);
-        lines.push(`   Source: ${o.source_url}\n`);
-      });
-      lines.push(`--- READY-TO-SEND INQUIRY ---\n${lastResult.inquiry_message}`);
-
-      const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+      let lines = [`BolKar AI — Verified Report`, `Query: ${lastResult.user_query}`, `Verdict: ${lastResult.winner_reason}\n`];
+      (lastResult.options || []).forEach((o, i) => lines.push(`${i+1}. ${o.name} (${o.decision_score}/100) | ${o.price} | ${o.source_url}`));
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
       a.download = 'bolkar-verified-report.txt';
       a.click();
     }
 
+    // --- Actions Tab ---
     async function refreshActionBadge() {
       try {
         const res = await fetch('/api/actions');
@@ -1036,95 +1062,94 @@
 
     async function loadActions() {
       const list = document.getElementById('actions-list');
-      list.innerHTML = '<p class="text-xs text-zinc-500">Loading saved actions...</p>';
       try {
         const res = await fetch('/api/actions');
         const data = await res.json();
         const actions = data.actions || [];
         document.getElementById('actions-badge').textContent = actions.length;
-
         if (!actions.length) {
-          list.innerHTML = `<div class="panel rounded-2xl p-10 text-center text-xs text-zinc-500">No saved actions yet. Book or shortlist an option from Concierge or via voice command.</div>`;
+          list.innerHTML = `<div class="surface rounded-2xl p-10 text-center text-xs text-zinc-500">No saved actions yet.</div>`;
           return;
         }
-
-        list.innerHTML = '';
-        actions.forEach(item => {
-          const card = document.createElement('div');
-          card.className = 'panel flex flex-col justify-between gap-4 rounded-xl p-5 sm:flex-row sm:items-center';
-          card.innerHTML = `
+        list.innerHTML = actions.map(item => `
+          <div class="surface flex flex-col justify-between gap-3 rounded-xl p-4 sm:flex-row sm:items-center">
             <div>
-              <div class="flex flex-wrap items-center gap-2.5">
-                <h4 class="text-sm font-semibold text-white">${item.title}</h4>
-                <span class="rounded border border-white/10 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300">${item.decision_score}/100</span>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold text-white">${item.title}</span>
+                <span class="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">${item.decision_score}/100</span>
               </div>
-              <p class="mt-1 text-xs text-zinc-400">${item.category} &middot; Price: <span class="text-zinc-200">${item.price_info}</span> &middot; Added ${item.created_at}</p>
-              ${item.notes ? `<p class="mt-1 text-[11px] text-zinc-500">${item.notes}</p>` : ''}
-              <div class="mt-2 flex flex-wrap items-center gap-3">
-                ${item.source_url ? `<a href="${item.source_url}" target="_blank" class="text-xs font-medium text-indigo-400 hover:underline">Open Verified Source</a>` : ''}
-                <a href="/api/actions/${item.id}/calendar" download class="text-xs font-medium text-emerald-400 hover:underline">Download Calendar Invite (.ics)</a>
+              <p class="mt-1 text-xs text-zinc-400">${item.category} &middot; ${item.price_info} &middot; ${item.created_at}</p>
+              ${item.notes ? `<p class="mt-0.5 text-[11px] text-zinc-500">${item.notes}</p>` : ''}
+              <div class="mt-2 flex gap-3 text-xs">
+                ${item.source_url ? `<a href="${item.source_url}" target="_blank" class="text-indigo-400 hover:underline">Verified Source</a>` : ''}
+                <a href="/api/actions/${item.id}/calendar" download class="text-emerald-400 hover:underline">Calendar Invite (.ics)</a>
               </div>
             </div>
             <div class="flex items-center gap-2">
               <select onchange="updateStatus(${item.id}, this.value)"
-                class="rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-indigo-500">
+                class="rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none">
                 ${['Shortlisted', 'Booked', 'Completed'].map(s => `<option value="${s}" ${item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
               </select>
-              <button onclick="removeAction(${item.id})"
-                class="rounded-lg border border-white/10 bg-transparent px-3 py-1.5 text-xs font-medium text-zinc-400 hover:border-red-500/40 hover:text-red-400 transition">
-                Delete
-              </button>
+              <button onclick="removeAction(${item.id})" class="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-400 hover:text-red-400 transition">Delete</button>
             </div>
-          `;
-          list.appendChild(card);
-        });
-      } catch {
-        list.innerHTML = '<p class="text-xs text-red-400">Failed to load actions.</p>';
-      }
+          </div>
+        `).join('');
+      } catch {}
     }
 
     async function updateStatus(id, status) {
-      await fetch(`/api/actions/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      showToast(`Status updated to ${status}`);
+      await fetch(`/api/actions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      showToast(`Updated to ${status}`);
     }
-
     async function removeAction(id) {
       await fetch(`/api/actions/${id}`, { method: 'DELETE' });
-      showToast('Item deleted.');
       loadActions();
     }
 
+    // --- Evaluation & Proof Tab ---
     async function loadMetrics() {
       try {
-        const res = await fetch('/api/metrics');
-        const m = await res.json();
+        const [mRes, bRes] = await Promise.all([fetch('/api/metrics'), fetch('/api/benchmark')]);
+        const m = await mRes.json();
+        const b = await bRes.json();
+
+        // Render 25-Case Benchmark Scorecard
+        if (b.available && b.summary) {
+          const s = b.summary;
+          document.getElementById('benchmark-section').classList.remove('hidden');
+          document.getElementById('bm-date').textContent = `Evaluated ${s.generated_at}`;
+          document.getElementById('bm-grounding').textContent = `${s.url_grounding_rate_pct}%`;
+          document.getElementById('bm-grounding-sub').textContent = `${s.total_options_verified}/${s.total_options_evaluated} live URLs verified`;
+          document.getElementById('bm-voice').textContent = `${s.voice_action_accuracy_pct}%`;
+          document.getElementById('bm-fallbacks').textContent = s.fallback_recoveries;
+          document.getElementById('bm-success-sub').textContent = `${s.pipeline_success_rate_pct}% live pass rate`;
+          document.getElementById('bm-p50').textContent = `${s.latency_p50_sec}s`;
+          document.getElementById('bm-mean-sub').textContent = `Mean ${s.latency_mean_sec}s · p95 ${s.latency_p95_sec}s`;
+
+          const allCases = [...(b.search_results || []), ...(b.action_results || [])];
+          document.getElementById('bm-tbody').innerHTML = allCases.map(r => `
+            <tr>
+              <td class="py-2 pr-3 font-mono text-zinc-500">${r.case_id}</td>
+              <td class="py-2 pr-3 text-zinc-400">${r.type}</td>
+              <td class="py-2 pr-3 text-zinc-200">${r.query}</td>
+              <td class="py-2 pr-3">
+                <span class="rounded px-1.5 py-0.5 font-mono text-[10px] ${r.passed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}">
+                  ${r.passed ? r.status : 'FAIL'}
+                </span>
+              </td>
+              <td class="py-2 pr-3 font-mono text-zinc-400">${r.verified_options}</td>
+              <td class="py-2 font-mono text-zinc-300">${r.latency_sec}s</td>
+            </tr>
+          `).join('');
+        }
+
+        // Live SQLite metrics
         document.getElementById('m-total').textContent = m.total_searches;
         document.getElementById('m-rate').textContent = `${m.success_rate}%`;
         document.getElementById('m-avg').textContent = `${m.avg_response_time}s`;
         document.getElementById('m-saved').textContent = m.total_saved_actions;
 
-        const logs = m.recent_logs || [];
-        document.getElementById('logs-tbody').innerHTML = logs.map(l => `
-          <tr class="hover:bg-white/[0.02]">
-            <td class="px-5 py-3 font-mono text-zinc-500">#${l.id}</td>
-            <td class="px-5 py-3 font-medium text-zinc-100">${l.user_query}</td>
-            <td class="px-5 py-3 text-zinc-400">${l.detected_language || '—'}</td>
-            <td class="px-5 py-3 font-mono text-zinc-400">${l.sources_count}</td>
-            <td class="px-5 py-3 font-mono text-zinc-200">${l.response_time_sec}s</td>
-            <td class="px-5 py-3">
-              <span class="rounded border px-2 py-0.5 font-mono text-[10px] ${l.status === 'SUCCESS' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}">
-                ${l.status}
-              </span>
-            </td>
-            <td class="px-5 py-3 font-mono text-zinc-500">${l.created_at}</td>
-          </tr>
-        `).join('');
-
-        const rev = [...logs].reverse();
+        const rev = [...(m.recent_logs || [])].reverse();
         const ctx = document.getElementById('latencyChart').getContext('2d');
         if (latencyChartInstance) latencyChartInstance.destroy();
         latencyChartInstance = new Chart(ctx, {
@@ -1132,13 +1157,13 @@
           data: {
             labels: rev.map(l => `#${l.id}`),
             datasets: [{
-              label: 'Response Time (s)',
+              label: 'Latency (s)',
               data: rev.map(l => l.response_time_sec),
               borderColor: '#6366F1',
-              backgroundColor: 'rgba(99, 102, 241, 0.12)',
+              backgroundColor: 'rgba(99, 102, 241, 0.1)',
               fill: true,
               tension: 0.35,
-              pointRadius: 3,
+              pointRadius: 2.5,
             }],
           },
           options: {
@@ -1148,7 +1173,7 @@
               y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#71717A', font: { size: 10 } } },
               x: { grid: { display: false }, ticks: { color: '#71717A', font: { size: 10 } } },
             },
-            plugins: { legend: { labels: { color: '#A1A1AA', font: { size: 11 } } } },
+            plugins: { legend: { display: false } },
           },
         });
       } catch {}

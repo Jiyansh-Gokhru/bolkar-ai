@@ -34,14 +34,13 @@ def normalize_url(u):
 
 
 def match_verified_url(candidate_url, valid_urls):
-    """Verifies candidate URL strictly against Olostep live URLs (handles minor slash/www differences)."""
+    """Verifies candidate URL strictly against Olostep live URLs."""
     if not candidate_url:
         return False, ""
     norm_cand = normalize_url(candidate_url)
     for real_url in valid_urls:
         if normalize_url(real_url) == norm_cand:
             return True, real_url
-    # Secondary check: same domain + matching path prefix from live Olostep results
     cand_parsed = urlparse(norm_cand)
     for real_url in valid_urls:
         real_parsed = urlparse(normalize_url(real_url))
@@ -87,18 +86,28 @@ def search_olostep(query, limit=3):
     }
     try:
         res = requests.post(url, json=payload, headers=headers, timeout=18)
-        res.raise_for_status()
-        links = res.json().get("result", {}).get("links", [])
-        if links:
-            return links, False
+        if res.status_code == 200:
+            links = res.json().get("result", {}).get("links", [])
+            if links:
+                return links, False
     except Exception:
         pass
 
-    # Attempt 2 (Reliable Fallback): Live search snippets with generous 35s timeout
+    # Attempt 2 & 3 (504/5xx Auto-Retry Fallback): Fast live snippets with backoff
     fallback_payload = {"query": query, "limit": limit, "fast_mode": True}
-    res = requests.post(url, json=fallback_payload, headers=headers, timeout=35)
-    res.raise_for_status()
-    return res.json().get("result", {}).get("links", []), True
+    last_err = None
+    for _ in range(2):
+        try:
+            res = requests.post(url, json=fallback_payload, headers=headers, timeout=30)
+            res.raise_for_status()
+            links = res.json().get("result", {}).get("links", [])
+            if links:
+                return links, True
+        except Exception as e:
+            last_err = e
+            time.sleep(2)
+
+    raise RuntimeError(f"Olostep search failed after retries: {last_err}")
 
 
 def parse_json_safely(raw_text):
@@ -119,27 +128,58 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
     start_time = time.time()
     used_fallback = False
 
-    # Step 1: Detect language + build clean English web search query
+    # Step 1: Smart Intent Router (CHAT vs COMPARE) + Language Detection
     t1 = time.time()
-    plan_prompt = f"""
-    Analyze this user request and return ONLY valid JSON:
+    route_prompt = f"""
+    Classify this user input for a Voice-to-Action Concierge app and return ONLY valid JSON:
+    - mode = "CHAT" if the user is greeting ("hello", "good morning", "namaste"), making small talk, thanking, or asking what this assistant can do.
+    - mode = "COMPARE" if the user is asking to find, recommend, buy, compare, check live prices, or book any product, service, clinic, hotel, course, or place.
+
+    If mode is "CHAT", write a warm, crisp, professional 1-2 sentence "chat_reply" in the user's language (English, Hindi, or Hinglish — no casual slang).
+
+    Return ONLY valid JSON:
     {{
+      "mode": "CHAT" or "COMPARE",
       "detected_language": "English" or "Hindi" or "Hinglish",
-      "category": "Electronics, Healthcare, Local Services, Education, Travel, or General",
-      "english_search_query": "short India-focused Google search query in English for live prices/options"
+      "category": "Conversation, Electronics, Healthcare, Local Services, Education, Travel, or General",
+      "english_search_query": "short India-focused Google search query in English (empty string if mode is CHAT)",
+      "chat_reply": "polite 1-2 sentence reply if mode is CHAT, else empty string"
     }}
-    User request: "{user_query}"
+    User input: "{user_query}"
     """
-    plan_raw, fb1 = call_gemini(plan_prompt, models=FAST_MODELS, expect_json=True)
+    plan_raw, fb1 = call_gemini(route_prompt, models=FAST_MODELS, expect_json=True)
     used_fallback = used_fallback or fb1
     plan = parse_json_safely(plan_raw)
     plan_sec = round(time.time() - t1, 2)
 
+    mode = plan.get("mode", "COMPARE")
     detected_lang = plan.get("detected_language", "English") if language_pref == "Auto" else language_pref
     category = plan.get("category", "General")
-    english_query = plan.get("english_search_query", user_query)
 
-    # Step 2: Fetch live verified web data via Olostep
+    # FAST PATH: Conversational / Greeting (~1.5s, zero Olostep call, zero comparison clutter!)
+    if mode == "CHAT":
+        reply = plan.get("chat_reply") or "Hello! I am BolKar AI. Ask me in any language to research live verified prices, compare options, or book a service."
+        elapsed = round(time.time() - start_time, 2)
+        return {
+            "mode": "CHAT",
+            "user_query": user_query,
+            "detected_language": detected_lang,
+            "category": "Conversation",
+            "voice_summary": reply,
+            "options": [],
+            "sources": [],
+            "metrics": {
+                "response_time_sec": elapsed,
+                "breakdown": {"plan": plan_sec, "olostep": 0.0, "analysis": 0.0},
+                "sources_count": 0,
+                "status": "INSTANT",
+                "verified_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
+            },
+        }
+
+    # FULL LIVE VERIFICATION PATH (COMPARE & ACT)
+    english_query = plan.get("english_search_query") or user_query
+
     t2 = time.time()
     links, fb2 = search_olostep(english_query, limit=3)
     used_fallback = used_fallback or fb2
@@ -153,7 +193,6 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
         content = (item.get("markdown_content") or item.get("description") or "")[:1200]
         web_context += f"\n[Source {i}] Title: {title}\nURL: {link_url}\nContent: {content}\n"
 
-    # Step 3: Structured, anti-hallucination comparison + professional voice response
     t3 = time.time()
     analysis_prompt = f"""
     You are a professional, trustworthy AI Concierge.
@@ -169,7 +208,7 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
     2. If a price or rating is not visible, write "Not Verified on Live Page".
     3. Every option's "source_url" MUST be copied character-for-character from one of the URLs in LIVE WEB DATA.
     4. Keep tone crisp, polite, and professional (zero casual slang).
-    5. "voice_summary" must be 3 concise spoken sentences in polite {detected_lang}.
+    5. "voice_summary" must be 2-3 concise spoken sentences in polite {detected_lang}.
     6. "inquiry_message" must be a short, polite, ready-to-send booking/inquiry message for option #1.
 
     Return ONLY valid JSON:
@@ -186,7 +225,7 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
         }}
       ],
       "winner_reason": "Clear 1-2 sentence explanation in professional English of why #1 wins.",
-      "voice_summary": "Polite 3-sentence spoken response in {detected_lang}.",
+      "voice_summary": "Polite 2-3 sentence spoken response in {detected_lang}.",
       "inquiry_message": "Short professional booking/inquiry message."
     }}
     """
@@ -195,7 +234,6 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
     data = parse_json_safely(analysis_raw)
     analysis_sec = round(time.time() - t3, 2)
 
-    # Step 4: Deterministic Python weighted scoring + smart URL verification
     options = data.get("options", [])
     for opt in options:
         opt["decision_score"] = compute_weighted_score(opt.get("scores", {}), priority)
@@ -214,6 +252,7 @@ def run_concierge_pipeline(user_query, priority="Balanced", language_pref="Auto"
     log_search(user_query, detected_lang, english_query, len(links), elapsed, status)
 
     return {
+        "mode": "COMPARE",
         "user_query": user_query,
         "detected_language": detected_lang,
         "category": category,
@@ -251,7 +290,7 @@ def handle_followup(user_message, last_result, conversation_history=None):
     Current user message: "{user_message}"
 
     Determine the user's intent:
-    - "BOOK": user wants to book/reserve/schedule one of the options (extract any requested date/time/details into booking_details).
+    - "BOOK": user wants to book/order/reserve/schedule one of the options (extract any requested date/time/details into booking_details).
     - "SHORTLIST": user wants to save/shortlist one of the options for later.
     - "ANSWER": user is asking a follow-up question comparing or clarifying the options.
 
@@ -268,9 +307,6 @@ def handle_followup(user_message, last_result, conversation_history=None):
 
 
 if __name__ == "__main__":
-    result = run_concierge_pipeline("Best coding laptop under 50000 in India", priority="Budget")
-    m = result["metrics"]
-    print(f"\nStatus: {m['status']} | Total: {m['response_time_sec']}s | Breakdown: {m['breakdown']}")
-    for idx, opt in enumerate(result["options"], 1):
-        badge = "VERIFIED" if opt["verified"] else "UNVERIFIED"
-        print(f"{idx}. {opt['name']} | Score: {opt['decision_score']}/100 | Price: {opt['price']} | [{badge}]")
+    # Quick test 1: Conversational greeting should finish in ~1-2 seconds!
+    chat_res = run_concierge_pipeline("Hello, good morning! How can you help me?")
+    print(f"[TEST 1 — CHAT] Mode: {chat_res['mode']} | Time: {chat_res['metrics']['response_time_sec']}s | Reply: {chat_res['voice_summary']}")
