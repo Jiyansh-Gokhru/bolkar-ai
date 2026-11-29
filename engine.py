@@ -163,8 +163,7 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
     {{
       "intent": "CHAT" | "CHECK_SLOTS" | "BOOK" | "CANCEL" | "RESCHEDULE" | "LIVE_WEB_INFO",
       "detected_language": "English" | "Hindi" | "Hinglish",
-      "doctor_hint": "doctor name or specialty mentioned across history/message, or empty string",
-      "date_hint": "today" | "tomorrow" | "YYYY-MM-DD" | "",
+     "doctor_hint": "ALWAYS return the EXACT English doctor name from available clinic doctors (e.g. 'Dr. Rohan Deshmukh') even if the user wrote in Hindi, or empty string",
       "time_hint": "time like 11:00 AM, 11:30 AM, 4:00 PM, or empty string",
       "patient_name": "patient full/first name if explicitly given by user, else empty string",
       "patient_phone": "phone number if given, else empty string",

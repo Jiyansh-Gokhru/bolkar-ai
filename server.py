@@ -92,6 +92,13 @@ def api_desk():
     init_db()
     return get_clinic_desk_state()
 
+@app.post("/api/desk/reset")
+def api_reset_desk():
+    import database
+    if os.path.exists(database.DB_NAME):
+        os.remove(database.DB_NAME)
+    init_db()
+    return {"status": "reset", "desk": get_clinic_desk_state()}
 
 @app.post("/api/appointments/{token_code}/cancel")
 def api_cancel_appointment(token_code: str):

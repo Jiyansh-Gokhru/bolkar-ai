@@ -1,26 +1,26 @@
-case_id,type,group,query,passed,status,latency_sec,verified_options,grounding_pct,language_detected,language_ok
-S01,Live Search,English,Best coding laptop under 50000 in India,True,SUCCESS,19.58,3/3,100.0,English,True
-S02,Live Search,English,Best noise cancelling headphones under 10000 in India,True,FALLBACK,33.88,3/3,100.0,English,True
-S03,Live Search,English,Top rated dental clinics in Indore with consultation fees,True,FALLBACK,38.97,3/3,100.0,English,True
-S04,Live Search,English,Best online Python and machine learning certification courses in India,True,FALLBACK,43.9,2/2,100.0,English,True
-S05,Live Search,English,Best budget hotels near Udaipur lake with tariff,True,FALLBACK,180.66,4/4,100.0,English,True
-S06,Live Search,Hinglish,20000 ke andar best 5G smartphone compare karo,False,ERROR,0.0,0/0,0.0,ERROR,False
-S07,Live Search,Hinglish,Bhopal mein best eye hospital aur consultation fees batao,True,SUCCESS,20.95,2/2,100.0,Hinglish,True
-S08,Live Search,Hinglish,College students ke liye best backpack under 2000 batao,True,SUCCESS,27.09,3/3,100.0,Hinglish,True
-S09,Live Search,Hinglish,30000 ke andar best camera phone kaunsa hai,False,ERROR,0.0,0/0,0.0,ERROR,False
-S10,Live Search,Hinglish,Work from home ke liye best ergonomic chair under 8000,True,FALLBACK,34.68,3/3,100.0,Hinglish,True
-S11,Live Search,Hindi,50000 रुपये के अंदर कोडिंग के लिए सबसे अच्छा लैपटॉप बताओ,False,ERROR,0.0,0/0,0.0,ERROR,False
-S12,Live Search,Hindi,जयपुर में सबसे अच्छे दांतों के डॉक्टर और फीस बताइए,True,FALLBACK,41.87,3/3,100.0,Hindi,True
-S13,Live Search,Hindi,15000 रुपये के अंदर सबसे अच्छी बैटरी वाला फोन कौन सा है,True,FALLBACK,40.94,3/3,100.0,Hindi,True
-S14,Live Search,EdgeCase,Best RTX 4090 gaming laptop under 5000 rupees in India,True,FALLBACK,33.45,2/2,100.0,English,True
-S15,Live Search,EdgeCase,best wireless earbuds,True,FALLBACK,38.4,3/3,100.0,English,True
-A01,Voice Action,Multi-Turn,Book option 1 for tomorrow 5 PM,True,BOOK,2.75,idx=1,100.0,Multilingual,True
-A02,Voice Action,Multi-Turn,Option 2 ko Amazon par book kar do kal subah 11 baje,True,BOOK,1.99,idx=2,100.0,Multilingual,True
-A03,Voice Action,Multi-Turn,तीसरे ऑप्शन को कल शाम के लिए बुक कर दीजिए,True,BOOK,1.56,idx=3,100.0,Multilingual,True
-A04,Voice Action,Multi-Turn,Shortlist option 1 for later,True,SHORTLIST,67.52,idx=1,100.0,Multilingual,True
-A05,Voice Action,Multi-Turn,Doosre wale phone ko shortlist mein save kar lo,True,SHORTLIST,3.42,idx=2,100.0,Multilingual,True
-A06,Voice Action,Multi-Turn,Please save Motorola G86 Power to my list,True,SHORTLIST,2.37,idx=3,100.0,Multilingual,True
-A07,Voice Action,Multi-Turn,Which option has the largest battery?,True,ANSWER,1.19,idx=2,100.0,Multilingual,True
-A08,Voice Action,Multi-Turn,Inmein se AMOLED display kismein hai?,True,ANSWER,2.61,idx=1,100.0,Multilingual,True
-A09,Voice Action,Multi-Turn,सबसे सस्ता फोन कौन सा है?,True,ANSWER,1.33,idx=3,100.0,Multilingual,True
-A10,Voice Action,Multi-Turn,Book the Samsung phone for Friday afternoon,True,BOOK,0.78,idx=1,100.0,Multilingual,True
+case_id,group,query,passed,expected_intent,actual_intent,tool_used,latency_sec,detail
+C01,InstantChat,"Hello, good morning!",True,CHAT,CHAT,Instant Receptionist,0.95,Lang=English
+C02,InstantChat,"Namaste, aap kaise hain?",True,CHAT,CHAT,Instant Receptionist,0.91,Lang=Hinglish
+C03,InstantChat,What doctors are available at BolKar Clinic?,True,CHAT,CHAT,Instant Receptionist,1.32,Lang=English
+C04,InstantChat,Thank you so much for your help!,True,CHAT,CHAT,Instant Receptionist,0.83,Lang=English
+C05,InstantChat,"नमस्ते, मुझे क्लिनिक के बारे में जानकारी चाहिए",True,CHAT,CHAT,Instant Receptionist,0.88,Lang=Hindi
+S01,LiveSlots,When is Dr. Arvind Sharma available tomorrow?,True,CHECK_SLOTS,CHECK_SLOTS,SQLite Live Schedule Lookup,1.9,Doctor=Dr. Arvind Sharma (6 open)
+S02,LiveSlots,Kal Dr. Priya Verma ke paas kaunse slots khali hain?,True,CHECK_SLOTS,CHECK_SLOTS,SQLite Live Schedule Lookup,1.7,Doctor=Dr. Priya Verma (7 open)
+S03,LiveSlots,"Mere daant mein bahut dard hai, kal dentist ke paas slot hai kya?",True,CHECK_SLOTS,CHECK_SLOTS,SQLite Live Schedule Lookup,1.75,Doctor=Dr. Arvind Sharma (6 open)
+S04,LiveSlots,"I have a skin rash, check dermatologist availability tomorrow",True,CHECK_SLOTS,CHECK_SLOTS,SQLite Live Schedule Lookup,1.62,Doctor=Dr. Rohan Deshmukh (7 open)
+S05,LiveSlots,कल बच्चों के डॉक्टर के पास कौन से स्लॉट उपलब्ध हैं?,True,CHECK_SLOTS,CHECK_SLOTS,SQLite Live Schedule Lookup,1.84,Doctor=Dr. Meera Nair (7 open)
+B01,Guardrail,Book Dr. Priya Verma tomorrow at 10:00 AM,True,BOOK,BOOK,SQLite Atomic Slot Booking,1.88,Blocked booking without patient name
+B02,ConflictLock,"Kal subah 11 baje Dr. Sharma ke paas appointment book kar do, mera naam Aarav hai",True,BOOK,BOOK,SQLite Atomic Slot Booking,10.9,Double-booking blocked; 6 alts offered
+B03,AtomicBook,"Theek hai Dr. Sharma ke paas kal 11:30 AM book kar do, mera naam Aarav Patel hai",True,BOOK,BOOK,SQLite Atomic Slot Booking,2.51,Locked TKN-102 at 11:30 AM
+B04,AtomicBook,Please book Dr. Priya Verma for tomorrow at 10:30 AM for Sneha Kapoor for fever,True,BOOK,BOOK,SQLite Atomic Slot Booking,2.01,Locked TKN-103 for Sneha Kapoor
+B05,AtomicBook,कल शाम 4 बजे डॉ. रोहन देशमुख के पास विक्रम सिंह का अपॉइंटमेंट बुक कर दीजिए,False,BOOK,BOOK,SQLite Atomic Slot Booking,28.45,Locked NONE (Hindi Devanagari)
+B06,ConflictLock,Book Dr. Arvind Sharma tomorrow at 11:30 AM for Kabir Verma,True,BOOK,BOOK,SQLite Atomic Slot Booking,1.58,Verified 11:30 AM slot locked against 2nd caller
+R01,Reschedule,Please reschedule my appointment TKN-102 to tomorrow 4:30 PM,True,RESCHEDULE,RESCHEDULE,SQLite Atomic Reschedule,1.47,Moved TKN-102->04:30 PM; 11:30 AM freed=True
+R02,CancelFree,Mera appointment TKN-103 cancel kar do,True,CANCEL,CANCEL,SQLite Atomic Cancellation,1.62,Cancelled TKN-103; 10:30 AM freed=True
+R03,CancelFree,NONE को कैंसिल कर दीजिए,False,CANCEL,CANCEL,SQLite Atomic Cancellation,1.77,Cancelled NONE in Hindi
+R04,GracefulErr,Cancel appointment TKN-999,True,CANCEL,CANCEL,SQLite Atomic Cancellation,1.53,Gracefully handled invalid token TKN-999
+W01,OlostepWeb,Dolo 650 tablet ka live price India mein kya hai?,True,LIVE_WEB_INFO,LIVE_WEB_INFO,Olostep Live Medical/Web Verification,14.33,Verified URLs: 3/3 (SUCCESS)
+W02,OlostepWeb,What is the average cost of a root canal treatment in India?,True,LIVE_WEB_INFO,LIVE_WEB_INFO,Olostep Live Medical/Web Verification,8.46,Verified URLs: 3/3 (SUCCESS)
+W03,OlostepWeb,CBC blood test ka price India mein kitna hota hai?,True,LIVE_WEB_INFO,LIVE_WEB_INFO,Olostep Live Medical/Web Verification,10.84,Verified URLs: 2/2 (SUCCESS)
+W04,OlostepWeb,What should I eat after a dental tooth extraction?,True,LIVE_WEB_INFO,LIVE_WEB_INFO,Olostep Live Medical/Web Verification,67.41,Verified URLs: 2/2 (FALLBACK)
+W05,OlostepWeb,Vitamin D3 blood test cost in India on 1mg or PharmEasy,True,LIVE_WEB_INFO,LIVE_WEB_INFO,Olostep Live Medical/Web Verification,12.93,Verified URLs: 2/2 (SUCCESS)

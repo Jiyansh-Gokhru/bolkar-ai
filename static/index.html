@@ -147,11 +147,11 @@
       <!-- Continuous Conversation Thread -->
       <div id="chat-thread" class="hidden flex-1 space-y-5 pb-6"></div>
 
-      <!-- Typing / Processing Indicator -->
+      <!-- Processing Indicator -->
       <div id="thinking-bar" class="mb-4 hidden items-center justify-between rounded-xl border border-white/[0.07] bg-zinc-950/80 px-4 py-2.5 text-xs text-zinc-400">
         <div class="flex items-center gap-2.5">
           <span class="h-2 w-2 rounded-full bg-indigo-400 animate-ping"></span>
-          <span id="thinking-text">Listening to live clinic schedule...</span>
+          <span id="thinking-text">Checking live clinic schedule...</span>
         </div>
         <span id="live-timer" class="font-mono text-[11px] text-zinc-500">0.0s</span>
       </div>
@@ -212,12 +212,13 @@
           <h2 class="text-lg font-semibold text-white">Live Clinic Reception Desk</h2>
           <p class="text-xs text-zinc-500">Real-time SQLite doctor schedule &amp; patient queue. Slots lock atomically as voice bookings happen.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex rounded-lg border border-white/[0.08] bg-zinc-950 p-1 text-xs">
             <button onclick="setDeskDate('today')" id="desk-today" class="rounded-md px-3 py-1 text-zinc-400 hover:text-white transition">Today</button>
             <button onclick="setDeskDate('tomorrow')" id="desk-tomorrow" class="rounded-md bg-zinc-800 px-3 py-1 text-white transition">Tomorrow</button>
           </div>
           <button onclick="loadDesk()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5 transition">Refresh</button>
+          <button onclick="resetDemoData()" class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300 hover:bg-amber-500/20 transition">Reset Demo</button>
         </div>
       </div>
 
@@ -235,7 +236,7 @@
             <thead class="bg-zinc-950 font-mono text-[10px] uppercase text-zinc-500">
               <tr>
                 <th class="px-5 py-3">Token</th>
-                <th class="px-5 py-3">Patient</th>
+                <th class="px-5 py-3">Patient &amp; Triage</th>
                 <th class="px-5 py-3">Doctor</th>
                 <th class="px-5 py-3">Slot</th>
                 <th class="px-5 py-3">Fee</th>
@@ -254,32 +255,88 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-semibold text-white">System Reliability &amp; Evaluation Proof</h2>
-          <p class="text-xs text-zinc-500">Live voice receptionist telemetry and auditable evaluation metrics.</p>
+          <p class="text-xs text-zinc-500">Auditable 25-case automated benchmark scorecard and live voice receptionist telemetry.</p>
         </div>
         <button onclick="loadProof()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5 transition">Refresh</button>
       </div>
 
+      <!-- 25-Case Clinic Benchmark Scorecard -->
+      <div id="benchmark-section" class="surface hidden rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Auditable 25-Case Automated Suite</span>
+            <h3 class="mt-0.5 text-sm font-semibold text-white">BolKar Clinic v3.0 — Voice, Atomic Locking &amp; Olostep Grounding</h3>
+          </div>
+          <span id="bm-date" class="font-mono text-[11px] text-zinc-500"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Overall Pass Rate</p>
+            <p id="bm-overall" class="mt-1 font-mono text-2xl font-semibold text-emerald-400">&mdash;</p>
+            <p id="bm-overall-sub" class="mt-0.5 text-[11px] text-zinc-500">&mdash;</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Olostep Live Grounding</p>
+            <p id="bm-grounding" class="mt-1 font-mono text-2xl font-semibold text-indigo-400">&mdash;</p>
+            <p id="bm-grounding-sub" class="mt-0.5 text-[11px] text-zinc-500">0% fabricated URLs</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Clinic Actions Pass</p>
+            <p id="bm-clinic" class="mt-1 font-mono text-2xl font-semibold text-white">&mdash;</p>
+            <p id="bm-clinic-sub" class="mt-0.5 text-[11px] text-zinc-500">Book / Conflict / Cancel</p>
+          </div>
+          <div class="surface-subtle rounded-xl p-4">
+            <p class="font-mono text-[10px] uppercase text-zinc-500">Clinic Median (p50)</p>
+            <p id="bm-p50" class="mt-1 font-mono text-2xl font-semibold text-zinc-100">&mdash;</p>
+            <p id="bm-mean-sub" class="mt-0.5 text-[11px] text-zinc-500">&mdash;</p>
+          </div>
+        </div>
+
+        <details class="rounded-xl border border-white/[0.06] bg-zinc-950/60 p-4">
+          <summary class="cursor-pointer text-xs font-medium text-zinc-300 hover:text-white">
+            Inspect All 25 Individual Benchmark Test Cases
+          </summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-[11px]">
+              <thead class="border-b border-white/[0.06] font-mono text-[10px] uppercase text-zinc-500">
+                <tr>
+                  <th class="py-2 pr-3">ID</th>
+                  <th class="py-2 pr-3">Category</th>
+                  <th class="py-2 pr-3">Query</th>
+                  <th class="py-2 pr-3">Result</th>
+                  <th class="py-2 pr-3">Latency</th>
+                  <th class="py-2">Verification Detail</th>
+                </tr>
+              </thead>
+              <tbody id="bm-tbody" class="divide-y divide-white/[0.04] text-zinc-300"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <!-- Live Telemetry Summary -->
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div class="surface rounded-xl p-4">
-          <p class="font-mono text-[10px] uppercase text-zinc-500">Total Voice Turns</p>
-          <p id="m-total" class="mt-1 font-mono text-2xl font-semibold text-white">0</p>
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Live Voice Turns</p>
+          <p id="m-total" class="mt-1 font-mono text-xl font-semibold text-white">0</p>
         </div>
         <div class="surface rounded-xl p-4">
-          <p class="font-mono text-[10px] uppercase text-zinc-500">Reliability Rate</p>
-          <p id="m-rate" class="mt-1 font-mono text-2xl font-semibold text-emerald-400">100%</p>
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Live Reliability</p>
+          <p id="m-rate" class="mt-1 font-mono text-xl font-semibold text-emerald-400">100%</p>
         </div>
         <div class="surface rounded-xl p-4">
-          <p class="font-mono text-[10px] uppercase text-zinc-500">Avg Latency</p>
-          <p id="m-avg" class="mt-1 font-mono text-2xl font-semibold text-indigo-400">0s</p>
+          <p class="font-mono text-[10px] uppercase text-zinc-500">Live Avg Latency</p>
+          <p id="m-avg" class="mt-1 font-mono text-xl font-semibold text-indigo-400">0s</p>
         </div>
         <div class="surface rounded-xl p-4">
           <p class="font-mono text-[10px] uppercase text-zinc-500">Active Bookings</p>
-          <p id="m-appts" class="mt-1 font-mono text-2xl font-semibold text-white">0</p>
+          <p id="m-appts" class="mt-1 font-mono text-xl font-semibold text-white">0</p>
         </div>
       </div>
 
       <div class="surface rounded-2xl p-5">
-        <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">Voice Turn Latency Trend (Seconds)</h3>
+        <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">Live Voice Turn Latency Trend (Seconds)</h3>
         <div class="relative h-48 w-full">
           <canvas id="latencyChart"></canvas>
         </div>
@@ -315,13 +372,11 @@
     let selectedDeskDateKey = 'tomorrow';
     let latencyChartInstance = null;
 
-    // Custom Dark Audio Player State (ZERO ugly white browser audio bars!)
     let activeAudio = null;
     let activeAudioBtnId = null;
     const audioStore = {};
     let audioCounter = 0;
 
-    // Mic Recording State
     let mediaRecorder = null;
     let audioChunks = [];
 
@@ -359,7 +414,6 @@
       document.getElementById('new-call-btn').classList.add('hidden');
     }
 
-    // --- Sleek Custom Dark Audio Player ---
     function stopActiveAudio() {
       if (activeAudio) {
         activeAudio.pause();
@@ -407,7 +461,6 @@
       audio.play().catch(() => stopActiveAudio());
     }
 
-    // --- Voice Recording ---
     async function toggleRecording() {
       if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.stop();
@@ -460,7 +513,6 @@
       }
     }
 
-    // --- Chat Send & Render ---
     function sendQuick(text) {
       document.getElementById('msg-input').value = text;
       sendMessage();
@@ -488,7 +540,6 @@
       const btnId = `audio-btn-${++audioCounter}`;
       if (data.audio_base64) audioStore[btnId] = data.audio_base64;
 
-      // Custom dark voice pill (Zero white bar!)
       const audioBtnHtml = data.audio_base64 ? `
         <button id="${btnId}" onclick="toggleVoicePlay('${btnId}')"
           class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-zinc-950 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-white transition">
@@ -502,7 +553,6 @@
         </button>
       ` : '';
 
-      // Clickable Open Slots Card (if CHECK_SLOTS or conflict!)
       let slotsHtml = '';
       if (data.available_slots && data.available_slots.slots && data.available_slots.slots.length) {
         const s = data.available_slots;
@@ -523,7 +573,6 @@
         `;
       }
 
-      // Real Appointment Pass Card (if BOOK / RESCHEDULE / CANCEL executed!)
       let apptHtml = '';
       if (data.appointment) {
         const a = data.appointment;
@@ -552,7 +601,6 @@
         `;
       }
 
-      // Live Olostep Verified Web Sources (if LIVE_WEB_INFO)
       let webHtml = '';
       if (data.web_sources && data.web_sources.length) {
         const links = data.web_sources.map(s => `
@@ -587,7 +635,6 @@
       thread.appendChild(div);
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 
-      // Auto-play voice smoothly
       if (data.audio_base64) toggleVoicePlay(btnId);
     }
 
@@ -637,7 +684,7 @@
       }
     }
 
-    // --- Tab 2: Live Clinic Reception Desk ---
+    // --- Tab 2: Clinic Desk ---
     function setDeskDate(key) {
       selectedDeskDateKey = key;
       document.getElementById('desk-today').className = key === 'today' ? 'rounded-md bg-zinc-800 px-3 py-1 text-white transition' : 'rounded-md px-3 py-1 text-zinc-400 hover:text-white transition';
@@ -662,6 +709,16 @@
         document.getElementById('desk-badge').textContent = activeCount;
         renderDesk();
       } catch {}
+    }
+
+    async function resetDemoData() {
+      try {
+        await fetch('/api/desk/reset', { method: 'POST' });
+        showToast('Demo clinic schedule reset cleanly.');
+        loadDesk();
+      } catch {
+        showToast('Could not reset demo data.', true);
+      }
     }
 
     function renderDesk() {
@@ -691,7 +748,10 @@
       document.getElementById('queue-tbody').innerHTML = (deskState.appointments || []).map(a => `
         <tr class="hover:bg-white/[0.02]">
           <td class="px-5 py-3 font-mono font-semibold text-white">${a.token_code}</td>
-          <td class="px-5 py-3 font-medium text-zinc-100">${a.patient_name}</td>
+          <td class="px-5 py-3">
+            <p class="font-medium text-zinc-100">${a.patient_name}</p>
+            ${a.symptoms ? `<p class="text-[11px] text-zinc-500">${a.symptoms}</p>` : ''}
+          </td>
           <td class="px-5 py-3 text-zinc-400">${a.doctor_name}</td>
           <td class="px-5 py-3 font-mono text-zinc-300">${a.slot_date} ${a.slot_time}</td>
           <td class="px-5 py-3 font-mono text-zinc-400">Rs.${a.fee}</td>
@@ -716,11 +776,43 @@
       loadDesk();
     }
 
-    // --- Tab 3: Proof & Telemetry ---
+    // --- Tab 3: Evaluation & Proof ---
     async function loadProof() {
       try {
-        const res = await fetch('/api/metrics');
-        const m = await res.json();
+        const [mRes, bRes] = await Promise.all([fetch('/api/metrics'), fetch('/api/benchmark')]);
+        const m = await mRes.json();
+        const b = await bRes.json();
+
+        // Render 25-Case Clinic Benchmark Scorecard
+        if (b.available && b.summary) {
+          const s = b.summary;
+          document.getElementById('benchmark-section').classList.remove('hidden');
+          document.getElementById('bm-date').textContent = `Evaluated ${s.generated_at}`;
+          document.getElementById('bm-overall').textContent = `${s.overall_pass_rate_pct}%`;
+          document.getElementById('bm-overall-sub').textContent = `${s.total_passed}/${s.total_cases} real cases passed`;
+          document.getElementById('bm-grounding').textContent = `${s.url_grounding_rate_pct}%`;
+          document.getElementById('bm-grounding-sub').textContent = `${s.verified_urls}/${s.total_urls} Olostep URLs verified`;
+          document.getElementById('bm-clinic').textContent = `${s.clinic_action_pass_rate_pct}%`;
+          document.getElementById('bm-clinic-sub').textContent = `${s.clinic_passed}/${s.clinic_total} atomic clinic actions`;
+          document.getElementById('bm-p50').textContent = `${s.clinic_latency_p50_sec}s`;
+          document.getElementById('bm-mean-sub').textContent = `Mean ${s.clinic_latency_mean_sec}s · Web ${s.web_latency_mean_sec}s`;
+
+          document.getElementById('bm-tbody').innerHTML = (b.results || []).map(r => `
+            <tr>
+              <td class="py-2 pr-3 font-mono text-zinc-500">${r.case_id}</td>
+              <td class="py-2 pr-3 text-zinc-400">${r.group}</td>
+              <td class="py-2 pr-3 text-zinc-200">${r.query}</td>
+              <td class="py-2 pr-3">
+                <span class="rounded px-1.5 py-0.5 font-mono text-[10px] ${r.passed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}">
+                  ${r.passed ? 'PASS' : 'FAIL'}
+                </span>
+              </td>
+              <td class="py-2 pr-3 font-mono text-zinc-300">${r.latency_sec}s</td>
+              <td class="py-2 text-zinc-400">${r.detail}</td>
+            </tr>
+          `).join('');
+        }
+
         document.getElementById('m-total').textContent = m.total_calls;
         document.getElementById('m-rate').textContent = `${m.success_rate}%`;
         document.getElementById('m-avg').textContent = `${m.avg_response_time}s`;
