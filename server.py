@@ -1,25 +1,31 @@
 import base64
 import json
 import os
+import time
 from datetime import datetime, timedelta
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from google.genai import types
 from pydantic import BaseModel
 
 from database import (
+    attach_clinical_brief,
     cancel_appointment_atomic,
     get_clinic_desk_state,
     get_metrics_summary,
     init_db,
+    log_call,
+    set_doctor_delay,
+    toggle_slot_block,
 )
-from engine import process_voice_turn
+from engine import FAST_MODELS, client as gemini_client, parse_json_safely, process_voice_turn
 from voice import text_to_speech, transcribe_audio
 
 init_db()
 
-app = FastAPI(title="BolKar AI — Multilingual Voice Clinic Receptionist", version="3.0.0")
+app = FastAPI(title="BolKar AI — Multilingual Voice Clinic Receptionist", version="3.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,6 +46,17 @@ class ChatTurnRequest(BaseModel):
     language_pref: str = "Auto"
 
 
+class ToggleSlotRequest(BaseModel):
+    doctor_id: int
+    slot_date: str
+    slot_time: str
+
+
+class DelayUpdateRequest(BaseModel):
+    doctor_id: int
+    delay_mins: int
+
+
 @app.get("/")
 def root():
     index_path = os.path.join(STATIC_DIR, "index.html")
@@ -50,7 +67,7 @@ def root():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "BolKar Clinic Voice AI", "version": "3.0.0"}
+    return {"status": "ok", "service": "BolKar Clinic Voice AI", "version": "3.1.0"}
 
 
 @app.post("/api/transcribe")
@@ -87,10 +104,99 @@ def api_chat(req: ChatTurnRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/upload-report")
+async def api_upload_report(
+    file: UploadFile = File(...),
+    token_code: str = Form(default=""),
+):
+    """Pre-Visit Prescription / Lab Report OCR -> 3-Bullet Doctor Brief attached to Clinic Desk."""
+    t0 = time.time()
+    try:
+        file_bytes = await file.read()
+        mime_type = file.content_type or "image/jpeg"
+        prompt = """
+        You are a clinical intake assistant preparing a Pre-Visit Doctor Brief from an uploaded prescription or lab report.
+        Extract ONLY visible facts — never invent values or diagnoses. If the image is unclear or not a medical document, state that honestly.
+        Return ONLY valid JSON:
+        {
+          "bullets": [
+            "Medications / History: ...",
+            "Key Findings / Values: ...",
+            "Doctor Watch-outs / Pre-Visit Note: ..."
+          ],
+          "patient_reply": "Polite 2-sentence confirmation summarizing what was captured and noting that the doctor will review it before consultation."
+        }
+        """
+        raw_text = None
+        for model_name in FAST_MODELS:
+            try:
+                res = gemini_client.models.generate_content(
+                    model=model_name,
+                    contents=[prompt, types.Part.from_bytes(data=file_bytes, mime_type=mime_type)],
+                    config={"response_mime_type": "application/json", "temperature": 0.1},
+                )
+                raw_text = res.text.strip()
+                break
+            except Exception:
+                continue
+
+        if not raw_text:
+            raise RuntimeError("Vision OCR model unavailable.")
+
+        parsed = parse_json_safely(raw_text)
+        bullets = parsed.get("bullets", [])[:3]
+        brief_text = " | ".join(bullets)
+        linked = attach_clinical_brief(brief_text, token_code=token_code or None)
+
+        reply = parsed.get("patient_reply", "Your report has been summarized for the doctor.")
+        if linked:
+            reply += f" Attached to token {linked['token_code']} for {linked['doctor_name']}."
+
+        audio_b64 = None
+        try:
+            mp3_bytes = text_to_speech(reply, language="English")
+            audio_b64 = base64.b64encode(mp3_bytes).decode("utf-8")
+        except Exception:
+            audio_b64 = None
+
+        elapsed = round(time.time() - t0, 2)
+        log_call(f"[OCR Report Upload: {file.filename}]", "English", "REPORT_OCR", "Gemini Vision OCR -> Doctor Brief", elapsed, "SUCCESS")
+
+        return {
+            "intent": "REPORT_OCR",
+            "detected_language": "English",
+            "tool_used": "Gemini Multimodal OCR -> Doctor Brief",
+            "reply": reply,
+            "bullets": bullets,
+            "linked_appointment": linked,
+            "latency_sec": elapsed,
+            "audio_base64": audio_b64,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/desk")
 def api_desk():
     init_db()
     return get_clinic_desk_state()
+
+
+@app.post("/api/desk/toggle-slot")
+def api_toggle_slot(req: ToggleSlotRequest):
+    res = toggle_slot_block(req.doctor_id, req.slot_date, req.slot_time)
+    if not res["ok"]:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@app.post("/api/desk/delay")
+def api_set_delay(req: DelayUpdateRequest):
+    res = set_doctor_delay(req.doctor_id, req.delay_mins)
+    if not res["ok"]:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
 
 @app.post("/api/desk/reset")
 def api_reset_desk():
@@ -99,6 +205,7 @@ def api_reset_desk():
         os.remove(database.DB_NAME)
     init_db()
     return {"status": "reset", "desk": get_clinic_desk_state()}
+
 
 @app.post("/api/appointments/{token_code}/cancel")
 def api_cancel_appointment(token_code: str):
@@ -152,7 +259,7 @@ def api_metrics():
 def api_benchmark():
     path = os.path.join(BASE_DIR, "benchmark_results.json")
     if not os.path.exists(path):
-        return {"available": False, "summary": None, "search_results": [], "action_results": []}
+        return {"available": False, "summary": None, "results": []}
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     data["available"] = True

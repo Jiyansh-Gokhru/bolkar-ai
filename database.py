@@ -25,6 +25,16 @@ def get_date_labels():
     return today, tomorrow
 
 
+def add_minutes_to_slot(slot_time_str, delay_mins):
+    if not delay_mins:
+        return slot_time_str
+    try:
+        dt = datetime.strptime(slot_time_str, "%I:%M %p") + timedelta(minutes=int(delay_mins))
+        return dt.strftime("%I:%M %p")
+    except Exception:
+        return slot_time_str
+
+
 def init_db():
     conn = get_connection()
     cur = conn.cursor()
@@ -35,7 +45,8 @@ def init_db():
             name TEXT NOT NULL UNIQUE,
             specialty TEXT NOT NULL,
             fee INTEGER NOT NULL,
-            bio TEXT
+            bio TEXT,
+            delay_mins INTEGER DEFAULT 0
         )
     """)
 
@@ -63,6 +74,7 @@ def init_db():
             patient_name TEXT NOT NULL,
             patient_phone TEXT DEFAULT '',
             symptoms TEXT DEFAULT '',
+            clinical_brief TEXT DEFAULT '',
             fee INTEGER NOT NULL,
             status TEXT DEFAULT 'Confirmed',
             created_at TEXT NOT NULL
@@ -82,14 +94,23 @@ def init_db():
         )
     """)
 
+    # Safe migrations for existing bolkar_clinic.db files
+    doc_cols = [r[1] for r in cur.execute("PRAGMA table_info(doctors)").fetchall()]
+    if "delay_mins" not in doc_cols:
+        cur.execute("ALTER TABLE doctors ADD COLUMN delay_mins INTEGER DEFAULT 0")
+
+    appt_cols = [r[1] for r in cur.execute("PRAGMA table_info(appointments)").fetchall()]
+    if "clinical_brief" not in appt_cols:
+        cur.execute("ALTER TABLE appointments ADD COLUMN clinical_brief TEXT DEFAULT ''")
+
     # Seed doctors if empty
     if cur.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO doctors (name, specialty, fee, bio) VALUES (?, ?, ?, ?)",
+            "INSERT INTO doctors (name, specialty, fee, bio, delay_mins) VALUES (?, ?, ?, ?, 0)",
             DEFAULT_DOCTORS,
         )
 
-    # Seed live slots for Today & Tomorrow if not yet created
+    # Seed live slots for Today & Tomorrow
     today, tomorrow = get_date_labels()
     docs = cur.execute("SELECT id, name, specialty, fee FROM doctors").fetchall()
     for doc in docs:
@@ -100,7 +121,7 @@ def init_db():
                     (doc["id"], d, t),
                 )
 
-    # Seed 1 realistic pre-booked slot (Tomorrow 11:00 AM with Dr. Arvind Sharma) so live conflict-resolution works out of the box!
+    # Seed 1 realistic pre-booked slot (Tomorrow 11:00 AM with Dr. Arvind Sharma)
     if cur.execute("SELECT COUNT(*) FROM appointments").fetchone()[0] == 0:
         sharma = cur.execute("SELECT * FROM doctors WHERE name LIKE '%Sharma%'").fetchone()
         if sharma:
@@ -109,8 +130,8 @@ def init_db():
                 (sharma["id"], tomorrow),
             )
             cur.execute("""
-                INSERT INTO appointments (token_code, doctor_id, doctor_name, specialty, slot_date, slot_time, patient_name, patient_phone, symptoms, fee, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?)
+                INSERT INTO appointments (token_code, doctor_id, doctor_name, specialty, slot_date, slot_time, patient_name, patient_phone, symptoms, clinical_brief, fee, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?)
             """, (
                 "TKN-101",
                 sharma["id"],
@@ -120,7 +141,8 @@ def init_db():
                 "11:00 AM",
                 "Rahul Mehta",
                 "98260-XXXXX",
-                "Routine dental scaling",
+                "Routine dental scaling & sensitivity",
+                "",
                 sharma["fee"],
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             ))
@@ -137,7 +159,6 @@ def get_all_doctors():
 
 
 def find_doctor(query_text):
-    """Matches doctor by name or specialty (case-insensitive)."""
     if not query_text:
         return None
     q = query_text.lower()
@@ -147,7 +168,6 @@ def find_doctor(query_text):
             return d
         if d["specialty"].lower() in q:
             return d
-    # Common Hindi/Hinglish symptom-to-specialty hints
     if any(k in q for k in ["tooth", "teeth", "dental", "daant", "dant", "root canal"]):
         return next((d for d in docs if "dentist" in d["specialty"].lower()), None)
     if any(k in q for k in ["skin", "acne", "rash", "hair", "derma"]):
@@ -175,7 +195,6 @@ def normalize_time(time_str):
     if not time_str:
         return None
     t = time_str.strip().upper().replace(".", "")
-    # Map common spoken forms like "11", "11 AM", "11:30", "4 PM", "5 PM"
     mapping = {
         "10": "10:00 AM", "10 AM": "10:00 AM", "10:00": "10:00 AM", "10:00 AM": "10:00 AM",
         "10:30": "10:30 AM", "10:30 AM": "10:30 AM",
@@ -198,8 +217,85 @@ def get_open_slots(doctor_id, slot_date):
     return [r["slot_time"] for r in rows]
 
 
+def toggle_slot_block(doctor_id, slot_date, slot_time):
+    """Zero-Friction Receptionist Override: 1-tap toggle to block/unblock a walk-in or emergency break slot."""
+    conn = get_connection()
+    cur = conn.cursor()
+    row = cur.execute(
+        "SELECT id, is_booked FROM slots WHERE doctor_id = ? AND slot_date = ? AND slot_time = ?",
+        (doctor_id, slot_date, slot_time),
+    ).fetchone()
+    if not row:
+        conn.close()
+        return {"ok": False, "error": "Slot not found."}
+    new_val = 0 if row["is_booked"] == 1 else 1
+    cur.execute("UPDATE slots SET is_booked = ? WHERE id = ?", (new_val, row["id"]))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "is_booked": new_val}
+
+
+def set_doctor_delay(doctor_id, delay_mins):
+    """Smart Token Delay Engine: Updates doctor delay and computes adjusted arrival alerts for upcoming tokens."""
+    conn = get_connection()
+    cur = conn.cursor()
+    doc = cur.execute("SELECT * FROM doctors WHERE id = ?", (doctor_id,)).fetchone()
+    if not doc:
+        conn.close()
+        return {"ok": False, "error": "Doctor not found."}
+
+    delay_val = max(0, int(delay_mins))
+    cur.execute("UPDATE doctors SET delay_mins = ? WHERE id = ?", (delay_val, doctor_id))
+    conn.commit()
+
+    upcoming = cur.execute(
+        "SELECT * FROM appointments WHERE doctor_id = ? AND status = 'Confirmed' ORDER BY id DESC",
+        (doctor_id,),
+    ).fetchall()
+    alerts = []
+    for a in upcoming:
+        new_eta = add_minutes_to_slot(a["slot_time"], delay_val)
+        alerts.append({
+            "token_code": a["token_code"],
+            "patient_name": a["patient_name"],
+            "original_time": a["slot_time"],
+            "adjusted_time": new_eta,
+            "message_en": (
+                f"{doc['name']} is running {delay_val} mins behind schedule; please arrive at {new_eta} instead."
+                if delay_val > 0
+                else f"{doc['name']} is back on schedule for your {a['slot_time']} slot."
+            ),
+            "message_hi": (
+                f"{doc['name']} {delay_val} minute late chal rahe hain; kripya {new_eta} par pahunchein."
+                if delay_val > 0
+                else f"{doc['name']} samay par hain; kripya {a['slot_time']} par pahunchein."
+            ),
+        })
+    conn.close()
+    return {"ok": True, "doctor_name": doc["name"], "delay_mins": delay_val, "alerts": alerts}
+
+
+def attach_clinical_brief(brief_text, token_code=None):
+    """Attaches a 3-bullet Gemini OCR Clinical Brief to a specific token (or latest confirmed appointment)."""
+    conn = get_connection()
+    cur = conn.cursor()
+    if token_code:
+        appt = cur.execute("SELECT id, token_code, patient_name, doctor_name FROM appointments WHERE UPPER(token_code) = UPPER(?)", (token_code.strip(),)).fetchone()
+    else:
+        appt = cur.execute("SELECT id, token_code, patient_name, doctor_name FROM appointments WHERE status = 'Confirmed' ORDER BY id DESC LIMIT 1").fetchone()
+
+    if not appt:
+        conn.close()
+        return None
+
+    cur.execute("UPDATE appointments SET clinical_brief = ? WHERE id = ?", (brief_text.strip(), appt["id"]))
+    conn.commit()
+    linked = dict(appt)
+    conn.close()
+    return linked
+
+
 def book_appointment_atomic(doctor_id, slot_date, slot_time, patient_name, patient_phone="", symptoms=""):
-    """Atomically locks an open slot in SQLite — prevents double booking!"""
     conn = get_connection()
     cur = conn.cursor()
 
@@ -225,18 +321,17 @@ def book_appointment_atomic(doctor_id, slot_date, slot_time, patient_name, patie
         return {
             "ok": False,
             "conflict": True,
-            "error": f"{slot_time} on {slot_date} is already booked for {doc['name']}.",
+            "error": f"{slot_time} on {slot_date} is already booked/blocked for {doc['name']}.",
             "alternative_slots": open_alts,
         }
 
-    # Lock slot & create appointment
     cur.execute("UPDATE slots SET is_booked = 1 WHERE id = ?", (slot["id"],))
     next_num = 101 + cur.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
     token_code = f"TKN-{next_num}"
 
     cur.execute("""
-        INSERT INTO appointments (token_code, doctor_id, doctor_name, specialty, slot_date, slot_time, patient_name, patient_phone, symptoms, fee, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?)
+        INSERT INTO appointments (token_code, doctor_id, doctor_name, specialty, slot_date, slot_time, patient_name, patient_phone, symptoms, clinical_brief, fee, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 'Confirmed', ?)
     """, (
         token_code,
         doc["id"],
@@ -258,7 +353,6 @@ def book_appointment_atomic(doctor_id, slot_date, slot_time, patient_name, patie
 
 
 def cancel_appointment_atomic(token_or_name):
-    """Cancels a Confirmed appointment and immediately frees the doctor's slot."""
     conn = get_connection()
     cur = conn.cursor()
     q = f"%{token_or_name.strip()}%"
@@ -285,7 +379,6 @@ def cancel_appointment_atomic(token_or_name):
 
 
 def reschedule_appointment_atomic(token_or_name, new_date, new_time):
-    """Frees old slot and atomically locks new slot."""
     conn = get_connection()
     cur = conn.cursor()
     q = f"%{token_or_name.strip()}%"
@@ -320,7 +413,6 @@ def reschedule_appointment_atomic(token_or_name, new_date, new_time):
             "alternative_slots": open_alts,
         }
 
-    # Free old slot, lock new slot, update appointment
     cur.execute(
         "UPDATE slots SET is_booked = 0 WHERE doctor_id = ? AND slot_date = ? AND slot_time = ?",
         (appt["doctor_id"], appt["slot_date"], appt["slot_time"]),
@@ -337,11 +429,13 @@ def reschedule_appointment_atomic(token_or_name, new_date, new_time):
 
 
 def get_clinic_desk_state():
-    """Returns live doctor schedule grid + patient queue for the Clinic Reception Desk tab."""
     today, tomorrow = get_date_labels()
     conn = get_connection()
     docs = [dict(r) for r in conn.execute("SELECT * FROM doctors ORDER BY id ASC").fetchall()]
+    delay_map = {d["id"]: int(d.get("delay_mins") or 0) for d in docs}
+
     for doc in docs:
+        doc["delay_mins"] = delay_map[doc["id"]]
         doc["slots"] = {}
         for d in (today, tomorrow):
             rows = conn.execute(
@@ -351,6 +445,11 @@ def get_clinic_desk_state():
             doc["slots"][d] = [dict(r) for r in rows]
 
     appointments = [dict(r) for r in conn.execute("SELECT * FROM appointments ORDER BY id DESC").fetchall()]
+    for a in appointments:
+        d_mins = delay_map.get(a["doctor_id"], 0)
+        a["delay_mins"] = d_mins
+        a["adjusted_time"] = add_minutes_to_slot(a["slot_time"], d_mins) if (d_mins > 0 and a["status"] == "Confirmed") else a["slot_time"]
+
     conn.close()
     return {"today": today, "tomorrow": tomorrow, "doctors": docs, "appointments": appointments}
 
@@ -392,6 +491,4 @@ def get_metrics_summary():
 
 if __name__ == "__main__":
     init_db()
-    state = get_clinic_desk_state()
-    print(f"BolKar Clinic DB Ready! Doctors: {len(state['doctors'])} | Active Appointments: {len(state['appointments'])}")
-    print(f"Pre-booked demo conflict: Dr. Arvind Sharma on {state['tomorrow']} at 11:00 AM (locked!)")
+    print("BolKar Clinic DB v3.1 Ready (1-Tap Override + Smart Delay Engine + Clinical Brief OCR)!")

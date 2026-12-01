@@ -75,6 +75,9 @@
     <span id="toast-msg">Done</span>
   </div>
 
+  <!-- Hidden File Input for Prescription / Lab Report OCR -->
+  <input id="report-file-input" type="file" accept="image/*" class="hidden" onchange="handleReportUpload(event)" />
+
   <!-- Minimal Header -->
   <header class="sticky top-0 z-40 border-b border-white/[0.06] bg-[#09090B]/85 backdrop-blur-md">
     <div class="mx-auto flex max-w-5xl items-center justify-between px-5 py-3">
@@ -115,17 +118,17 @@
     <!-- ==================== TAB 1: VOICE RECEPTIONIST ==================== -->
     <section id="tab-voice" class="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between">
 
-      <!-- Empty Hero (Hides once conversation begins) -->
+      <!-- Empty Hero -->
       <div id="empty-hero" class="my-auto py-12 text-center">
         <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.02] px-3 py-1 text-[11px] text-zinc-400">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-          Live Slot Locking &middot; Multilingual Voice &middot; Olostep Medical Lookup
+          Live Slot Locking &middot; Report OCR Brief &middot; Olostep Medical Lookup
         </div>
         <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
           How can BolKar Clinic help you today?
         </h1>
         <p class="mx-auto mt-2.5 max-w-lg text-xs leading-relaxed text-zinc-500">
-          Speak or type naturally in any language to check live doctor schedules, book, reschedule, or cancel appointments, or verify live medicine prices.
+          Speak or type naturally in any language to book, reschedule, or cancel appointments, upload old prescriptions for a doctor brief, or verify live medicine prices.
         </p>
 
         <div class="mt-7 flex flex-wrap items-center justify-center gap-2">
@@ -166,7 +169,7 @@
               class="flex-1 bg-transparent px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 outline-none" />
           </div>
 
-          <div class="mt-1.5 flex items-center justify-between border-t border-white/[0.06] pt-2 px-1">
+          <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2 px-1">
             <div class="flex items-center gap-2">
               <select id="lang-select"
                 class="rounded-md border border-white/[0.08] bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 outline-none">
@@ -175,6 +178,15 @@
                 <option value="Hinglish">Voice: Hinglish</option>
                 <option value="Hindi">Voice: Hindi</option>
               </select>
+
+              <!-- Pre-Visit Report OCR Upload Button -->
+              <button onclick="document.getElementById('report-file-input').click()"
+                title="Upload old prescription or lab report for a 3-bullet Doctor Brief"
+                class="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-indigo-500/50 hover:text-white transition">
+                <svg class="h-3 w-3 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Report OCR</span>
+              </button>
+
               <button onclick="resetChat()" id="new-call-btn"
                 class="hidden rounded-md border border-white/[0.08] px-2 py-1 text-[11px] text-zinc-400 hover:text-white transition">
                 New Call
@@ -210,7 +222,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-semibold text-white">Live Clinic Reception Desk</h2>
-          <p class="text-xs text-zinc-500">Real-time SQLite doctor schedule &amp; patient queue. Slots lock atomically as voice bookings happen.</p>
+          <p class="text-xs text-zinc-500">Tap any slot for 1-tap walk-in/break override, or trigger Smart Delay Alerts — Voice Reception syncs instantly.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex rounded-lg border border-white/[0.08] bg-zinc-950 p-1 text-xs">
@@ -222,10 +234,19 @@
         </div>
       </div>
 
-      <!-- Doctor Schedule Grid -->
+      <!-- Smart Delay Alert Banner (Shown when receptionist sets +15m/+30m delay) -->
+      <div id="delay-alerts-box" class="hidden rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">Smart Token Delay Broadcast Generated</span>
+          <button onclick="document.getElementById('delay-alerts-box').classList.add('hidden')" class="text-[11px] text-zinc-400 hover:text-white">Dismiss</button>
+        </div>
+        <div id="delay-alerts-list" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Doctor Schedule Grid (1-Tap Slot Override + Delay Controls) -->
       <div id="doctors-grid" class="grid grid-cols-1 gap-4 md:grid-cols-2"></div>
 
-      <!-- Patient Queue Table -->
+      <!-- Patient Queue Table (With Adjusted Delay ETA & 3-Bullet Doctor Brief) -->
       <div class="surface overflow-hidden rounded-2xl">
         <div class="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
           <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Live Patient Appointment Queue</h3>
@@ -236,9 +257,9 @@
             <thead class="bg-zinc-950 font-mono text-[10px] uppercase text-zinc-500">
               <tr>
                 <th class="px-5 py-3">Token</th>
-                <th class="px-5 py-3">Patient &amp; Triage</th>
+                <th class="px-5 py-3">Patient &amp; Pre-Visit Brief</th>
                 <th class="px-5 py-3">Doctor</th>
-                <th class="px-5 py-3">Slot</th>
+                <th class="px-5 py-3">Slot &amp; Live ETA</th>
                 <th class="px-5 py-3">Fee</th>
                 <th class="px-5 py-3">Status</th>
                 <th class="px-5 py-3 text-right">Actions</th>
@@ -265,7 +286,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Auditable 25-Case Automated Suite</span>
-            <h3 class="mt-0.5 text-sm font-semibold text-white">BolKar Clinic v3.0 — Voice, Atomic Locking &amp; Olostep Grounding</h3>
+            <h3 class="mt-0.5 text-sm font-semibold text-white">BolKar Clinic v3.1 — Voice, Atomic Locking &amp; Olostep Grounding</h3>
           </div>
           <span id="bm-date" class="font-mono text-[11px] text-zinc-500"></span>
         </div>
@@ -368,6 +389,7 @@
 
   <script>
     let conversationHistory = [];
+    let lastBookedToken = '';
     let deskState = null;
     let selectedDeskDateKey = 'tomorrow';
     let latencyChartInstance = null;
@@ -386,7 +408,7 @@
       document.getElementById('toast-dot').className = `h-1.5 w-1.5 rounded-full ${isError ? 'bg-red-400' : 'bg-emerald-400'}`;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
-      setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 3000);
+      setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 3200);
     }
 
     function switchTab(tab) {
@@ -408,6 +430,7 @@
     function resetChat() {
       stopActiveAudio();
       conversationHistory = [];
+      lastBookedToken = '';
       document.getElementById('chat-thread').innerHTML = '';
       document.getElementById('chat-thread').classList.add('hidden');
       document.getElementById('empty-hero').classList.remove('hidden');
@@ -513,6 +536,45 @@
       }
     }
 
+    // --- Pre-Visit Prescription / Report OCR Upload ---
+    async function handleReportUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = '';
+
+      appendUserBubble(`Uploaded medical report for pre-visit brief: ${file.name}`);
+      const bar = document.getElementById('thinking-bar');
+      document.getElementById('thinking-text').textContent = 'Extracting 3-bullet Doctor Brief via Gemini Vision OCR...';
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+      const start = Date.now();
+      const timer = setInterval(() => {
+        document.getElementById('live-timer').textContent = ((Date.now() - start) / 1000).toFixed(1) + 's';
+      }, 100);
+
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        if (lastBookedToken) formData.append('token_code', lastBookedToken);
+
+        const res = await fetch('/api/upload-report', { method: 'POST', body: formData });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'OCR failed');
+        }
+        const data = await res.json();
+        appendAssistantBubble(data);
+        showToast('3-Bullet Doctor Brief attached to Clinic Desk!');
+      } catch (err) {
+        showToast(`OCR Error: ${err.message}`, true);
+      } finally {
+        clearInterval(timer);
+        document.getElementById('thinking-text').textContent = 'Checking live clinic schedule...';
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+      }
+    }
+
     function sendQuick(text) {
       document.getElementById('msg-input').value = text;
       sendMessage();
@@ -540,6 +602,10 @@
       const btnId = `audio-btn-${++audioCounter}`;
       if (data.audio_base64) audioStore[btnId] = data.audio_base64;
 
+      if (data.appointment && data.appointment.status === 'Confirmed') {
+        lastBookedToken = data.appointment.token_code;
+      }
+
       const audioBtnHtml = data.audio_base64 ? `
         <button id="${btnId}" onclick="toggleVoicePlay('${btnId}')"
           class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-zinc-950 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-white transition">
@@ -553,6 +619,29 @@
         </button>
       ` : '';
 
+      // 3-Bullet OCR Clinical Brief Card
+      let briefHtml = '';
+      if (data.bullets && data.bullets.length) {
+        const linkedTag = data.linked_appointment
+          ? `<span class="font-mono text-[10px] text-emerald-300">ATTACHED TO ${data.linked_appointment.token_code}</span>`
+          : '';
+        briefHtml = `
+          <div class="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase text-indigo-300">Pre-Visit Doctor Brief (3-Bullet Summary)</span>
+              ${linkedTag}
+            </div>
+            <ul class="space-y-1.5 text-xs text-zinc-200">
+              ${data.bullets.map(b => `<li class="flex gap-2"><span class="text-indigo-400">&bull;</span><span>${b}</span></li>`).join('')}
+            </ul>
+            <button onclick="switchTab('desk')" class="mt-1 rounded-lg border border-white/15 px-3 py-1 text-[11px] text-zinc-200 hover:bg-white/10 transition">
+              View Brief on Clinic Desk
+            </button>
+          </div>
+        `;
+      }
+
+      // Clickable Open Slots Card
       let slotsHtml = '';
       if (data.available_slots && data.available_slots.slots && data.available_slots.slots.length) {
         const s = data.available_slots;
@@ -573,6 +662,7 @@
         `;
       }
 
+      // Real Appointment Pass Card
       let apptHtml = '';
       if (data.appointment) {
         const a = data.appointment;
@@ -589,11 +679,15 @@
               <div class="mt-3 flex flex-wrap gap-2">
                 <a href="/api/appointments/${a.token_code}/calendar" download
                   class="rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-950 hover:bg-zinc-200 transition">
-                  Download Calendar Invite (.ics)
+                  Calendar Invite (.ics)
                 </a>
+                <button onclick="document.getElementById('report-file-input').click()"
+                  class="rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/25 transition">
+                  Upload Old Prescription (OCR)
+                </button>
                 <button onclick="switchTab('desk')"
                   class="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-white/10 transition">
-                  View on Clinic Desk
+                  Clinic Desk
                 </button>
               </div>
             ` : ''}
@@ -601,6 +695,7 @@
         `;
       }
 
+      // Live Olostep Verified Web Sources
       let webHtml = '';
       if (data.web_sources && data.web_sources.length) {
         const links = data.web_sources.map(s => `
@@ -624,6 +719,7 @@
             <span class="font-mono text-[10px] text-zinc-500">${data.detected_language} &middot; ${data.latency_sec}s</span>
           </div>
           <p class="text-sm leading-relaxed text-zinc-100">${data.reply}</p>
+          ${briefHtml}
           ${slotsHtml}
           ${apptHtml}
           ${webHtml}
@@ -684,7 +780,7 @@
       }
     }
 
-    // --- Tab 2: Clinic Desk ---
+    // --- Tab 2: Live Clinic Desk (1-Tap Override + Smart Delay + Doctor Brief) ---
     function setDeskDate(key) {
       selectedDeskDateKey = key;
       document.getElementById('desk-today').className = key === 'today' ? 'rounded-md bg-zinc-800 px-3 py-1 text-white transition' : 'rounded-md px-3 py-1 text-zinc-400 hover:text-white transition';
@@ -711,9 +807,60 @@
       } catch {}
     }
 
+    async function toggleSlot(doctorId, slotDate, slotTime) {
+      try {
+        const res = await fetch('/api/desk/toggle-slot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ doctor_id: doctorId, slot_date: slotDate, slot_time: slotTime }),
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        showToast(data.is_booked ? `Blocked ${slotTime} (Walk-in / Break)` : `Released ${slotTime} — now open for Voice AI`);
+        loadDesk();
+      } catch {
+        showToast('Could not toggle slot.', true);
+      }
+    }
+
+    async function updateDoctorDelay(doctorId, delayMins) {
+      try {
+        const res = await fetch('/api/desk/delay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ doctor_id: doctorId, delay_mins: delayMins }),
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        showToast(delayMins > 0 ? `${data.doctor_name} marked +${delayMins}m delayed.` : `${data.doctor_name} back on time.`);
+
+        const box = document.getElementById('delay-alerts-box');
+        const list = document.getElementById('delay-alerts-list');
+        if (data.alerts && data.alerts.length) {
+          box.classList.remove('hidden');
+          list.innerHTML = data.alerts.map(al => `
+            <div class="rounded-lg border border-white/[0.06] bg-zinc-950/70 p-3 space-y-1">
+              <div class="flex items-center justify-between font-mono text-[10px]">
+                <span class="text-amber-300">${al.token_code} &middot; ${al.patient_name}</span>
+                <span class="text-zinc-400">${al.original_time} &rarr; <strong class="text-white">${al.adjusted_time}</strong></span>
+              </div>
+              <p class="text-zinc-200">${al.message_en}</p>
+              <p class="text-zinc-400 italic">${al.message_hi}</p>
+            </div>
+          `).join('');
+        } else {
+          box.classList.add('hidden');
+        }
+        loadDesk();
+      } catch {
+        showToast('Could not update delay.', true);
+      }
+    }
+
     async function resetDemoData() {
       try {
         await fetch('/api/desk/reset', { method: 'POST' });
+        document.getElementById('delay-alerts-box').classList.add('hidden');
         showToast('Demo clinic schedule reset cleanly.');
         loadDesk();
       } catch {
@@ -728,46 +875,76 @@
       document.getElementById('doctors-grid').innerHTML = (deskState.doctors || []).map(doc => {
         const slots = doc.slots[dateStr] || [];
         const slotPills = slots.map(s => s.is_booked
-          ? `<span class="rounded-md border border-red-500/25 bg-red-500/10 px-2 py-1 font-mono text-[10px] text-red-300 line-through">${s.slot_time}</span>`
-          : `<span class="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[10px] text-emerald-300">${s.slot_time}</span>`
+          ? `<button onclick="toggleSlot(${doc.id}, '${dateStr}', '${s.slot_time}')" title="Click to unblock slot"
+              class="rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1 font-mono text-[10px] text-red-300 line-through hover:bg-red-500/20 transition">${s.slot_time}</button>`
+          : `<button onclick="toggleSlot(${doc.id}, '${dateStr}', '${s.slot_time}')" title="Click to block for walk-in or break"
+              class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[10px] text-emerald-300 hover:bg-emerald-500/20 transition">${s.slot_time}</button>`
         ).join('');
+
+        const d = doc.delay_mins || 0;
+        const delayBtns = [0, 15, 30].map(m => {
+          const active = d === m;
+          const lbl = m === 0 ? 'On Time' : `+${m}m`;
+          const cls = active
+            ? (m === 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border-amber-500/40')
+            : 'bg-zinc-950 text-zinc-400 border-white/10 hover:text-white';
+          return `<button onclick="updateDoctorDelay(${doc.id}, ${m})" class="rounded border px-2 py-0.5 font-mono text-[10px] transition ${cls}">${lbl}</button>`;
+        }).join('');
+
         return `
           <div class="surface rounded-2xl p-5">
-            <div class="flex items-start justify-between">
+            <div class="flex items-start justify-between gap-2">
               <div>
                 <h4 class="text-sm font-semibold text-white">${doc.name}</h4>
                 <p class="text-xs text-zinc-400">${doc.specialty} &middot; ${doc.bio}</p>
               </div>
               <span class="rounded border border-white/10 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-200">Rs.${doc.fee}</span>
             </div>
-            <div class="mt-4 flex flex-wrap gap-1.5">${slotPills}</div>
+
+            <div class="mt-3 flex items-center justify-between border-y border-white/[0.06] py-2">
+              <span class="font-mono text-[10px] uppercase text-zinc-500">Queue Status</span>
+              <div class="flex items-center gap-1.5">${delayBtns}</div>
+            </div>
+
+            <div class="mt-3.5 flex flex-wrap gap-1.5">${slotPills}</div>
           </div>
         `;
       }).join('');
 
-      document.getElementById('queue-tbody').innerHTML = (deskState.appointments || []).map(a => `
-        <tr class="hover:bg-white/[0.02]">
-          <td class="px-5 py-3 font-mono font-semibold text-white">${a.token_code}</td>
-          <td class="px-5 py-3">
-            <p class="font-medium text-zinc-100">${a.patient_name}</p>
-            ${a.symptoms ? `<p class="text-[11px] text-zinc-500">${a.symptoms}</p>` : ''}
-          </td>
-          <td class="px-5 py-3 text-zinc-400">${a.doctor_name}</td>
-          <td class="px-5 py-3 font-mono text-zinc-300">${a.slot_date} ${a.slot_time}</td>
-          <td class="px-5 py-3 font-mono text-zinc-400">Rs.${a.fee}</td>
-          <td class="px-5 py-3">
-            <span class="rounded border px-2 py-0.5 font-mono text-[10px] ${a.status === 'Confirmed' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-red-500/30 bg-red-500/10 text-red-300'}">
-              ${a.status}
-            </span>
-          </td>
-          <td class="px-5 py-3 text-right space-x-2">
-            ${a.status === 'Confirmed' ? `
-              <a href="/api/appointments/${a.token_code}/calendar" download class="text-indigo-400 hover:underline">.ics</a>
-              <button onclick="deskCancel('${a.token_code}')" class="text-red-400 hover:underline">Cancel</button>
-            ` : '<span class="text-zinc-600">Released</span>'}
-          </td>
-        </tr>
-      `).join('');
+      document.getElementById('queue-tbody').innerHTML = (deskState.appointments || []).map(a => {
+        const etaHtml = (a.delay_mins > 0 && a.status === 'Confirmed')
+          ? `<span class="line-through text-zinc-500">${a.slot_time}</span> <span class="text-amber-300 font-semibold">${a.adjusted_time} (+${a.delay_mins}m)</span>`
+          : `<span>${a.slot_time}</span>`;
+
+        const briefBlock = a.clinical_brief
+          ? `<details class="mt-1.5"><summary class="cursor-pointer font-mono text-[10px] text-indigo-400 hover:underline">View 3-Bullet Doctor Brief</summary><p class="mt-1 rounded bg-zinc-950 p-2 text-[11px] text-zinc-300">${a.clinical_brief}</p></details>`
+          : '';
+
+        return `
+          <tr class="hover:bg-white/[0.02]">
+            <td class="px-5 py-3 font-mono font-semibold text-white align-top">${a.token_code}</td>
+            <td class="px-5 py-3 align-top">
+              <p class="font-medium text-zinc-100">${a.patient_name}</p>
+              ${a.symptoms ? `<p class="text-[11px] text-zinc-500">${a.symptoms}</p>` : ''}
+              ${briefBlock}
+            </td>
+            <td class="px-5 py-3 text-zinc-400 align-top">${a.doctor_name}</td>
+            <td class="px-5 py-3 font-mono text-zinc-300 align-top">${a.slot_date}<br/>${etaHtml}</td>
+            <td class="px-5 py-3 font-mono text-zinc-400 align-top">Rs.${a.fee}</td>
+            <td class="px-5 py-3 align-top">
+              <span class="rounded border px-2 py-0.5 font-mono text-[10px] ${a.status === 'Confirmed' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-red-500/30 bg-red-500/10 text-red-300'}">
+                ${a.status}
+              </span>
+            </td>
+            <td class="px-5 py-3 text-right space-x-2 align-top">
+              ${a.status === 'Confirmed' ? `
+                <a href="/api/appointments/${a.token_code}/calendar" download class="text-indigo-400 hover:underline">.ics</a>
+                <button onclick="deskCancel('${a.token_code}')" class="text-red-400 hover:underline">Cancel</button>
+              ` : '<span class="text-zinc-600">Released</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
 
     async function deskCancel(tokenCode) {
@@ -783,7 +960,6 @@
         const m = await mRes.json();
         const b = await bRes.json();
 
-        // Render 25-Case Clinic Benchmark Scorecard
         if (b.available && b.summary) {
           const s = b.summary;
           document.getElementById('benchmark-section').classList.remove('hidden');
