@@ -504,7 +504,7 @@
       stopActiveAudio();
 
       // Primary: Instant Hands-Free SpeechRecognition (hi-IN accurately captures Hindi + Hinglish + English!)
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRec = null;
       if (SpeechRec) {
         if (isListening && speechRecognition) {
           speechRecognition.stop();
