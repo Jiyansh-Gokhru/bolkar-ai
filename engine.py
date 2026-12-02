@@ -32,7 +32,7 @@ client = genai.Client(api_key=GEMINI_KEY)
 
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
 SMART_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
-GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 
 # Circuit breaker: if Gemini hits 429 quota limit, route straight to Groq for 15 mins (~0.4s speed!)
 _gemini_cooldown_until = 0.0
