@@ -15,27 +15,43 @@ VOICE_MAP = {
     "English": "en-IN-NeerjaNeural",
 }
 
+STT_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
+    "gemini-2.5-flash",
+]
 
-def transcribe_audio(audio_bytes, mime_type="audio/wav"):
+
+def transcribe_audio(audio_bytes, mime_type="audio/webm"):
     """Converts Hindi, Hinglish, or English voice audio into clean text using Gemini."""
+    clean_mime = (mime_type or "audio/webm").split(";")[0].strip()
+    if clean_mime == "video/webm":
+        clean_mime = "audio/webm"
+
     prompt = (
         "Transcribe this user voice request accurately. "
         "The user may speak in English, Hindi, or Hinglish. "
         "Return ONLY the transcribed text, nothing else."
     )
-    for model_name in ["gemini-3.5-flash", "gemini-3.5-flash-lite"]:
+    last_err = None
+    for model_name in STT_MODELS:
         try:
             res = client.models.generate_content(
                 model=model_name,
                 contents=[
                     prompt,
-                    types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                    types.Part.from_bytes(data=audio_bytes, mime_type=clean_mime),
                 ],
             )
-            return res.text.strip()
-        except Exception:
+            text = (res.text or "").strip()
+            if text:
+                return text
+        except Exception as e:
+            last_err = e
             continue
-    raise RuntimeError("Could not transcribe audio.")
+    raise RuntimeError(f"Audio transcription failed: {last_err}")
 
 
 async def _generate_tts(text, voice, output_path):
@@ -56,11 +72,3 @@ def text_to_speech(text, language="English"):
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
-
-
-if __name__ == "__main__":
-    audio = text_to_speech(
-        "Hello! Your AI Voice Concierge is ready to help you compare live verified options.",
-        language="English",
-    )
-    print(f"Voice engine ready! Generated {len(audio)} bytes of audio.")
