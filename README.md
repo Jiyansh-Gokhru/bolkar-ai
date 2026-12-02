@@ -1,6 +1,7 @@
 # BolKar AI — Multilingual Voice Clinic Receptionist
 
-> **Live Public App:** [https://bolkar-ai.onrender.com](https://bolkar-ai.onrender.com)  
+> **Live Public App:** [https://bolkar-ai.onrender.com](https://www.google.com/search?q=https%3A%2F%2Fwww.google.com%2Furl%3Fsa%3DE%26source%3Dgmail%26q%3Dhttps%3A%2F%2Fbolkar-ai.onrender.com)  
+> **Launch Demo Video (1080p):** [https://youtu.be/bpxvK7rcyys](https://youtu.be/bpxvK7rcyys)  
 > **Track & Statement:** Homingo Hackathon Edition 01 — **LLM Apps Track (Statement C2: Voice is the Interface)**
 
 **BolKar AI** is a voice-first, multilingual AI clinic receptionist for Indian healthcare practices. It listens naturally in **English, Hindi, or Hinglish**, verifies live doctor schedules in real time, prevents double-booking with **atomic SQLite slot locking**, summarizes uploaded prescriptions/lab reports into a **3-bullet Pre-Visit Doctor Brief**, and grounds live medicine/test pricing via **Olostep**.
@@ -25,8 +26,8 @@ Standard LLMs can generate polite text, but they cannot run a live clinic front 
 ```mermaid
 flowchart LR
     U[Patient / Receptionist Browser] -->|Voice Audio / Text / Report Image| API[FastAPI Server - server.py]
-    API -->|Audio| STT[Gemini Multilingual STT]
-    API -->|Image| OCR[Gemini Vision OCR -> 3-Bullet Brief]
+    API -->|Audio| STT[Groq Whisper v3 Turbo + Gemini STT Fallback]
+    API -->|Image| OCR[Gemini + Groq Vision OCR -> 3-Bullet Brief]
     API -->|Intent & Entities| NLU[6-Intent Router - engine.py]
     NLU -->|CHAT| FAST[Instant Reply ~0.9s]
     NLU -->|CHECK / BOOK / CANCEL / RESCHEDULE| DB[(SQLite Atomic Slots - bolkar_clinic.db)]
@@ -56,7 +57,7 @@ Instead of relying on a single happy-path demo, BolKar AI includes a reproducibl
 ## Tech Stack
 
 - **Backend:** FastAPI, Uvicorn, Python 3.14 (`server.py`, `engine.py`, `database.py`, `voice.py`)
-- **AI & Vision:** Google Gemini (`gemini-3.5-flash-lite` primary with 4-model automatic fallback)
+- **AI, STT & Vision:** Google Gemini (`gemini-3.5-flash-lite` primary) + Groq automatic resilience fallback (`openai/gpt-oss-120b`, `whisper-large-v3-turbo` multilingual STT, `qwen/qwen3.8-27b` Vision OCR)
 - **Live Web Grounding:** Olostep `/v1/searches` API (`fast_mode: True` + automatic retry/backoff)
 - **Voice Input / Output:** Gemini Multilingual Audio Transcription + Edge-TTS (`en-IN-NeerjaNeural`, `hi-IN-SwaraNeural`)
 - **Database:** SQLite (`bolkar_clinic.db`) with atomic slot locking and call telemetry
