@@ -1,6 +1,6 @@
 # BolKar AI — Multilingual Voice Clinic Receptionist
 
-> **Live Public App:** [https://bolkar-ai.onrender.com](https://www.google.com/search?q=https%3A%2F%2Fwww.google.com%2Furl%3Fsa%3DE%26source%3Dgmail%26q%3Dhttps%3A%2F%2Fbolkar-ai.onrender.com)  
+> **Live Public App:** [https://bolkar-ai.onrender.com](https://bolkar-ai.onrender.com)
 > **Launch Demo Video (1080p):** [https://youtu.be/bpxvK7rcyys](https://youtu.be/bpxvK7rcyys)  
 > **Track & Statement:** Homingo Hackathon Edition 01 — **LLM Apps Track (Statement C2: Voice is the Interface)**
 
