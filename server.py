@@ -3,6 +3,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta
+import requests
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -38,6 +39,51 @@ BASE_DIR = os.path.dirname(__file__)
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 if os.path.isdir(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+GROQ_VISION_MODELS = [
+    "qwen/qwen3.8-27b",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+]
+
+
+def _run_groq_vision_ocr(file_bytes: bytes, mime_type: str, prompt: str) -> str | None:
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not groq_key:
+        return None
+    b64 = base64.b64encode(file_bytes).decode("utf-8")
+    data_uri = f"data:{mime_type};base64,{b64}"
+    headers = {
+        "Authorization": f"Bearer {groq_key}",
+        "Content-Type": "application/json",
+    }
+    for model_name in GROQ_VISION_MODELS:
+        try:
+            payload = {
+                "model": model_name,
+                "temperature": 0.1,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": data_uri}},
+                        ],
+                    }
+                ],
+            }
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=25,
+            )
+            if resp.status_code == 200:
+                content = resp.json()["choices"][0]["message"]["content"].strip()
+                if content:
+                    return content
+        except Exception:
+            continue
+    return None
 
 
 class ChatTurnRequest(BaseModel):
@@ -114,10 +160,14 @@ async def api_upload_report(
     try:
         file_bytes = await file.read()
         mime_type = file.content_type or "image/jpeg"
+        if mime_type == "application/octet-stream" and file.filename:
+            ext = file.filename.lower().rsplit(".", 1)[-1]
+            mime_type = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}.get(ext, "image/jpeg")
+
         prompt = """
         You are a clinical intake assistant preparing a Pre-Visit Doctor Brief from an uploaded prescription or lab report.
         Extract ONLY visible facts — never invent values or diagnoses. If the image is unclear or not a medical document, state that honestly.
-        Return ONLY valid JSON:
+        Return ONLY valid JSON (no markdown fences, no extra text):
         {
           "bullets": [
             "Medications / History: ...",
@@ -128,6 +178,8 @@ async def api_upload_report(
         }
         """
         raw_text = None
+        ocr_provider = "Gemini Vision OCR -> Doctor Brief"
+
         for model_name in FAST_MODELS:
             try:
                 res = gemini_client.models.generate_content(
@@ -137,8 +189,14 @@ async def api_upload_report(
                 )
                 raw_text = res.text.strip()
                 break
-            except Exception:
+            except Exception as e:
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    break
                 continue
+
+        if not raw_text:
+            raw_text = _run_groq_vision_ocr(file_bytes, mime_type, prompt)
+            ocr_provider = "Groq Vision OCR -> Doctor Brief"
 
         if not raw_text:
             raise RuntimeError("Vision OCR model unavailable.")
@@ -160,12 +218,12 @@ async def api_upload_report(
             audio_b64 = None
 
         elapsed = round(time.time() - t0, 2)
-        log_call(f"[OCR Report Upload: {file.filename}]", "English", "REPORT_OCR", "Gemini Vision OCR -> Doctor Brief", elapsed, "SUCCESS")
+        log_call(f"[OCR Report Upload: {file.filename}]", "English", "REPORT_OCR", ocr_provider, elapsed, "SUCCESS")
 
         return {
             "intent": "REPORT_OCR",
             "detected_language": "English",
-            "tool_used": "Gemini Multimodal OCR -> Doctor Brief",
+            "tool_used": ocr_provider,
             "reply": reply,
             "bullets": bullets,
             "linked_appointment": linked,
