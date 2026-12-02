@@ -26,32 +26,80 @@ load_dotenv()
 
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 OLOSTEP_KEY = os.getenv("OLOSTEP_API_KEY")
+GROQ_KEY = os.getenv("GROQ_API_KEY")
 
 client = genai.Client(api_key=GEMINI_KEY)
 
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
 SMART_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
+GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+# Circuit breaker: if Gemini hits 429 quota limit, route straight to Groq for 15 mins (~0.4s speed!)
+_gemini_cooldown_until = 0.0
+
+
+def call_groq(prompt, expect_json=False):
+    if not GROQ_KEY:
+        raise RuntimeError("GROQ_API_KEY not configured.")
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {GROQ_KEY}",
+        "Content-Type": "application/json",
+    }
+    last_err = None
+    for model_name in GROQ_MODELS:
+        try:
+            payload = {
+                "model": model_name,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.1,
+            }
+            if expect_json:
+                payload["response_format"] = {"type": "json_object"}
+            res = requests.post(url, json=payload, headers=headers, timeout=20)
+            res.raise_for_status()
+            text = res.json()["choices"][0]["message"]["content"].strip()
+            if text:
+                return text
+        except Exception as e:
+            last_err = e
+            continue
+    raise RuntimeError(f"Groq fallback failed: {last_err}")
 
 
 def call_gemini(prompt, models=FAST_MODELS, expect_json=False):
+    global _gemini_cooldown_until
     last_error = None
-    for idx, model_name in enumerate(models):
-        try:
-            config = (
-                {"response_mime_type": "application/json", "temperature": 0.1}
-                if expect_json
-                else {"temperature": 0.1}
-            )
-            res = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            )
-            return res.text.strip(), (idx > 0)
-        except Exception as e:
-            last_error = e
-            continue
-    raise RuntimeError(f"All Gemini models failed: {last_error}")
+
+    # Try Gemini unless circuit breaker is active from a recent 429
+    if time.time() >= _gemini_cooldown_until:
+        hit_429 = False
+        for idx, model_name in enumerate(models):
+            try:
+                config = (
+                    {"response_mime_type": "application/json", "temperature": 0.1}
+                    if expect_json
+                    else {"temperature": 0.1}
+                )
+                res = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                return res.text.strip(), (idx > 0)
+            except Exception as e:
+                last_error = e
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    hit_429 = True
+                continue
+        if hit_429 and GROQ_KEY:
+            _gemini_cooldown_until = time.time() + 900  # 15-min circuit breaker
+
+    # Seamless automatic fallback to Groq (14,400 req/day free tier)
+    if GROQ_KEY:
+        return call_groq(prompt, expect_json=expect_json), True
+
+    raise RuntimeError(f"All LLM providers failed: {last_error}")
 
 
 def parse_json_safely(raw_text):
@@ -100,7 +148,6 @@ def search_olostep(query, limit=3):
     except Exception:
         pass
 
-    # 504/5xx Auto-Retry Fallback with backoff
     fallback_payload = {"query": query, "limit": limit, "fast_mode": True}
     last_err = None
     for _ in range(2):
@@ -143,7 +190,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
     doc_summary = ", ".join([f"{d['name']} ({d['specialty']}, Rs.{d['fee']})" for d in doctors])
     history_str = json.dumps((conversation_history or [])[-8:], ensure_ascii=False)
 
-    # Step 1: Intent + Entity Extraction across full conversation memory
     router_prompt = f"""
     You are the NLU router for BolKar Clinic, a multilingual Indian medical clinic voice receptionist.
     Available clinic doctors: {doc_summary}
@@ -163,7 +209,8 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
     {{
       "intent": "CHAT" | "CHECK_SLOTS" | "BOOK" | "CANCEL" | "RESCHEDULE" | "LIVE_WEB_INFO",
       "detected_language": "English" | "Hindi" | "Hinglish",
-     "doctor_hint": "ALWAYS return the EXACT English doctor name from available clinic doctors (e.g. 'Dr. Rohan Deshmukh') even if the user wrote in Hindi, or empty string",
+      "doctor_hint": "ALWAYS return the EXACT English doctor name from available clinic doctors (e.g. 'Dr. Arvind Sharma') even if the user wrote in Hindi, or empty string",
+      "date_hint": "today" | "tomorrow" | "YYYY-MM-DD" | "",
       "time_hint": "time like 11:00 AM, 11:30 AM, 4:00 PM, or empty string",
       "patient_name": "patient full/first name if explicitly given by user, else empty string",
       "patient_phone": "phone number if given, else empty string",
@@ -191,13 +238,11 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
         "status": "SUCCESS",
     }
 
-    # ---- INTENT 1: INSTANT CHAT (~0.8s) ----
     if intent == "CHAT":
         result["reply"] = parsed.get("chat_reply") or f"Hello! Welcome to BolKar Clinic. We have {doc_summary}. How may I assist you today?"
         result["tool_used"] = "Instant Receptionist"
         result["status"] = "INSTANT"
 
-    # ---- INTENT 2: CHECK LIVE SLOTS ----
     elif intent == "CHECK_SLOTS":
         doc = find_doctor(parsed.get("doctor_hint") or user_message)
         slot_date = resolve_date(parsed.get("date_hint"))
@@ -227,7 +272,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
                     f"All slots for {doc['name']} on {slot_date} are currently full. Offer to check the next day.",
                 )
 
-    # ---- INTENT 3: ATOMIC APPOINTMENT BOOKING ----
     elif intent == "BOOK":
         doc = find_doctor(parsed.get("doctor_hint") or user_message)
         slot_date = resolve_date(parsed.get("date_hint"))
@@ -254,7 +298,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
                 f"User wants to book {doc['name']} on {slot_date}, but did not choose a valid time slot. Available slots are: {', '.join(open_slots)}. Ask them to pick a time and share their name.",
             )
         elif not patient_name:
-            # Check if requested slot is even open before asking for name!
             open_slots = get_open_slots(doc["id"], slot_date)
             if slot_time not in open_slots:
                 result["available_slots"] = {
@@ -303,7 +346,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
                     f"SLOT CONFLICT: {booking['error']} Real open alternative slots on {slot_date}: {', '.join(alts[:4])}. Politely ask which alternative slot they want to lock for {patient_name}.",
                 )
 
-    # ---- INTENT 4: ATOMIC CANCELLATION (FREES SLOT!) ----
     elif intent == "CANCEL":
         result["tool_used"] = "SQLite Atomic Cancellation"
         key = (parsed.get("token_or_name") or parsed.get("patient_name") or "").strip()
@@ -324,7 +366,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
             else:
                 result["reply"] = generate_polite_reply(lang, f"Could not find appointment: {res['error']} Ask them to verify the Token Code or patient name.")
 
-    # ---- INTENT 5: ATOMIC RESCHEDULE ----
     elif intent == "RESCHEDULE":
         result["tool_used"] = "SQLite Atomic Reschedule"
         key = (parsed.get("token_or_name") or parsed.get("patient_name") or "").strip()
@@ -351,7 +392,6 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
                     f"Could not reschedule: {res['error']} Available alternatives: {', '.join(alts[:4])}.",
                 )
 
-    # ---- INTENT 6: LIVE VERIFIED MEDICAL/PHARMACY INFO VIA OLOSTEP ----
     elif intent == "LIVE_WEB_INFO":
         result["tool_used"] = "Olostep Live Medical/Web Verification"
         search_q = parsed.get("web_search_query") or user_message
@@ -402,14 +442,3 @@ def process_voice_turn(user_message, conversation_history=None, language_pref="A
     result["latency_sec"] = elapsed
     log_call(user_message, lang, intent, result["tool_used"], elapsed, result["status"])
     return result
-
-
-if __name__ == "__main__":
-    # Quick end-to-end verification of conflict detection + real atomic booking!
-    r1 = process_voice_turn("Kal subah 11 baje Dr. Sharma ke paas appointment chahiye, mera naam Jiyansh hai")
-    print(f"[Turn 1 — Conflict Check] Intent: {r1['intent']} | Time: {r1['latency_sec']}s\n  Reply: {r1['reply']}\n")
-    hist = [{"user": "Kal subah 11 baje Dr. Sharma ke paas appointment chahiye, mera naam Jiyansh hai", "assistant": r1["reply"]}]
-    r2 = process_voice_turn("Theek hai 11:30 AM book kar do", conversation_history=hist)
-    print(f"[Turn 2 — Atomic Lock] Intent: {r2['intent']} | Time: {r2['latency_sec']}s\n  Reply: {r2['reply']}")
-    if r2.get("appointment"):
-        print(f"  LOCKED TOKEN: {r2['appointment']['token_code']} | Slot: {r2['appointment']['slot_date']} {r2['appointment']['slot_time']}")
